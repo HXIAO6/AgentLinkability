@@ -1,6 +1,7 @@
 """离线脚本和真实兼容接口共用一套会话协议。"""
 
 from dataclasses import dataclass, field
+from hashlib import sha256
 import math
 from os import environ
 from typing import Mapping, Protocol
@@ -41,6 +42,7 @@ class Decision:
     content: str | None = None
     calls: tuple[ToolCall, ...] = ()
     usage: dict[str, int] | None = None
+    finish_reason: str = "stop"
 
 
 class Provider(Protocol):
@@ -115,7 +117,15 @@ def parse_decision(raw) -> Decision:
         choices = raw["choices"]
         if not isinstance(choices, list) or len(choices) != 1:
             raise ValueError
-        message = choices[0]["message"]
+        choice = choices[0]
+        reason = choice["finish_reason"]
+        usage = _read_usage(raw.get("usage"))
+        # 截断和拦截可能带半截正文或参数，仅保留状态与用量。
+        if reason in ("length", "content_filter"):
+            return Decision(usage=usage, finish_reason=reason)
+        if reason not in ("stop", "tool_calls"):
+            raise ValueError
+        message = choice["message"]
         if message.get("role", "assistant") != "assistant" or message.get("function_call") is not None:
             raise ValueError
         content = message.get("content")
@@ -124,7 +134,7 @@ def parse_decision(raw) -> Decision:
         calls = message.get("tool_calls")
         if calls is None:
             calls = []
-        if not isinstance(calls, list):
+        if not isinstance(calls, list) or bool(calls) != (reason == "tool_calls"):
             raise ValueError
         parsed = []
         for call in calls:
@@ -137,7 +147,7 @@ def parse_decision(raw) -> Decision:
             parsed.append(ToolCall(call_id, name, arguments))
         if len({call.call_id for call in parsed}) != len(parsed):
             raise ValueError
-        return Decision(content, tuple(parsed), _read_usage(raw.get("usage")))
+        return Decision(content, tuple(parsed), usage, reason)
     except (KeyError, IndexError, AttributeError, TypeError, ValueError) as exc:
         raise ModelError("PROTOCOL_ERROR") from exc
 
@@ -152,6 +162,8 @@ class OpenAICompatibleProvider:
     def provenance(self) -> dict:
         return {
             "model": self.settings.model,
+            # 校验续跑端点是否一致，清单只保留指纹，不写端点或密钥原文。
+            "endpoint_sha256": sha256(self.settings.base_url.encode("utf-8")).hexdigest(),
             "parameters": {
                 "temperature": self.settings.temperature, "timeout_seconds": self.settings.timeout,
                 "tool_choice": "auto", "stream": False, "transport_extra_retries": 1,

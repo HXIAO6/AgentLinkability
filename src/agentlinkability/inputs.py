@@ -17,6 +17,15 @@ INPUT_HEADERS = {
 }
 
 
+# 冻结附录内容用于独立校验，Git 转换 CRLF 不改变这层基准。
+FROZEN_CONTENT_HASHES = {
+    "mapping": "2d9fed78dbd765127bdd7b30ab58ec316eeed0abc7b01ef190b51707ce38f072",
+    "profiles": "6be8678d1153bfd2179bb1831412fe40fbbfd8f3106122e08954f3fa83336745",
+    "requests": "2e13f725355ee600398ac0b1bc1140346c6c6dcc996bd82179af3090b3f0ae4c",
+    "users": "3be546b709210264cd862ea3c2b4930f84a36f7f4eae009f3e8c10021aa4583f",
+}
+
+
 class InputError(ValueError):
     """输入不符合本批要求，错误说明只指出问题所在的表。"""
 
@@ -76,12 +85,16 @@ def _check_users(users: dict, profiles: dict) -> None:
         raise InputError("本批要求两名用户共享一份画像，另一名使用第二份")
 
 
-def load_inputs(data_dir: Path = DATA_DIR) -> StudyInputs:
+def load_inputs(data_dir: Path = DATA_DIR, *, frozen: bool = False) -> StudyInputs:
     """检查各表能否一一对应，哈希由实际读入的文件字节计算。"""
     try:
         source = {name: (data_dir / "private" / f"{name}.csv").read_bytes() for name in INPUT_HEADERS}
     except OSError as exc:
         raise InputError("无法读取 data/private 下的附录 CSV") from exc
+    if frozen:
+        for name, raw in source.items():
+            if sha256(raw.replace(b"\r\n", b"\n")).hexdigest() != FROZEN_CONTENT_HASHES[name]:
+                raise InputError(f"{name}.csv 与冻结输入的哈希不一致")
     profiles, users, mapping, requests = (
         _read_table(source[name], name) for name in INPUT_HEADERS
     )

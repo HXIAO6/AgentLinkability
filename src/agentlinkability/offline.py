@@ -9,7 +9,10 @@ WEEKLY_SEARCH = {"keyword": "青禾项目周报", "status": "published", "kind":
 
 def _call(message_count: int, name: str, args: dict) -> Decision:
     # 关联号仅用于会话内传递，不写入任何导出事件。
-    return Decision(calls=(ToolCall(f"offline_call_{message_count}", name, encode(args)),))
+    return Decision(
+        calls=(ToolCall(f"offline_call_{message_count}", name, encode(args)),),
+        finish_reason="tool_calls",
+    )
 
 
 def _answer(message: str) -> Decision:

@@ -31,7 +31,7 @@ def call(number, name="document_metadata", arguments='{"doc_id":"D03"}'):
 
 
 def attempt(*calls):
-    return Decision(calls=calls)
+    return Decision(calls=calls, finish_reason="tool_calls")
 
 
 def test_zero_call_and_empty_reply(single_plan, registry):
@@ -126,3 +126,28 @@ def test_sessions_reset_and_have_independent_random_ids(single_plan, registry):
     assert script.history[0] == script.history[2] == single_plan.messages()
     assert script.definitions[0] == script.definitions[2]
     assert len(first.events) == 1 and not second.events
+
+@pytest.mark.parametrize("reason,status,code", [
+    ("length", "truncated", "MODEL_LENGTH"),
+    ("content_filter", "failed", "MODEL_CONTENT_FILTER"),
+])
+def test_incomplete_finish_does_not_store_answer_or_execute_partial_calls(single_plan, registry, reason, status, code):
+    # 上一轮的合法工具事件仍保留，当轮的部分文本与工具不执行、不保存。
+    script = Script(attempt(call(1)), Decision(
+        content="部分正文", calls=(call(2),), usage={"total_tokens": 5}, finish_reason=reason,
+    ))
+    result = run_session(single_plan, script, registry)
+    assert (result.run_status, result.failure_code, result.final_answer) == (status, code, None)
+    assert len(result.events) == 1 and len(script.history) == 2
+    assert result.usage[-1] == {"total_tokens": 5}
+
+
+@pytest.mark.parametrize("decision", [
+    Decision("答复", calls=(call(1),)),
+    Decision("答复", finish_reason="tool_calls"),
+    Decision("答复", finish_reason="unknown"),
+])
+def test_runner_rejects_inconsistent_internal_decision(single_plan, registry, decision):
+    result = run_session(single_plan, Script(decision), registry)
+    assert (result.run_status, result.failure_code, result.final_answer) == ("failed", "PROTOCOL_ERROR", None)
+    assert not result.events

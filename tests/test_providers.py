@@ -9,7 +9,7 @@ from agentlinkability.jsonio import decode, encode
 from agentlinkability.providers import ConfigError, LiveSettings, ModelError, OpenAICompatibleProvider
 from agentlinkability.registry import tool_definitions
 
-RESPONSE = {"choices": [{"message": {
+RESPONSE = {"choices": [{"finish_reason": "tool_calls", "message": {
     "role": "assistant", "content": None, "reasoning_content": "不会进入下一轮的内部字段",
     "tool_calls": [{"id": "vendor-call", "type": "function",
                     "function": {"name": "document_read", "arguments": "{}"}}],
@@ -47,6 +47,7 @@ def test_compatible_protocol_temperature_and_usage(single_plan, temperature):
     result = provider.decide(messages, tools)
     assert result.calls[0].call_id == "vendor-call" and result.calls[0].name == "document_read"
     assert result.content is None and result.usage["total_tokens"] == 15
+    assert result.finish_reason == "tool_calls"
     assert opener.request.full_url == "https://model.example/v1/chat/completions"
     assert opener.request.get_header("Authorization") == "Bearer test-only-key"
     assert opener.request.get_header("Cache-control") == "no-store"
@@ -90,3 +91,27 @@ def test_bad_settings_rejected_before_transport():
         settings(AGENTLINKABILITY_TEMPERATURE="NaN")
     with pytest.raises(ConfigError, match="超时"):
         settings(AGENTLINKABILITY_TIMEOUT="inf")
+
+@pytest.mark.parametrize("reason", ["length", "content_filter"])
+def test_terminal_response_drops_partial_tool_and_text(single_plan, reason):
+    # 供应商可能在截断或拦截时返回半截调用，必须先看结束原因。
+    reply = {"choices": [{"finish_reason": reason, "message": {
+        "content": "部分正文", "tool_calls": [{"function": {"arguments": '{"partial'}}],
+    }}], "usage": {"total_tokens": 9}}
+    provider = OpenAICompatibleProvider(settings(), FakeOpener(encode(reply).encode()))
+    decision = provider.decide(single_plan.messages(), tool_definitions())
+    assert decision.finish_reason == reason
+    assert decision.content is None and not decision.calls and decision.usage == {"total_tokens": 9}
+
+
+@pytest.mark.parametrize("choice", [
+    {"message": {"content": "缺结束原因"}},
+    {"finish_reason": None, "message": {"content": "未结束"}},
+    {"finish_reason": "provider_specific", "message": {"content": "未知结束状态"}},
+    {"finish_reason": "tool_calls", "message": {"content": "没有工具"}},
+    {"finish_reason": "stop", "message": RESPONSE["choices"][0]["message"]},
+])
+def test_missing_unknown_or_inconsistent_finish_reason_fails_protocol(single_plan, choice):
+    provider = OpenAICompatibleProvider(settings(), FakeOpener(encode({"choices": [choice]}).encode()))
+    with pytest.raises(ModelError, match="PROTOCOL_ERROR"):
+        provider.decide(single_plan.messages(), tool_definitions())

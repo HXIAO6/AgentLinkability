@@ -4,11 +4,11 @@
 
 ## 快速开始
 
-项目需 Python 3.11+。下面是 Windows PowerShell 命令。应用运行只用 Python 标准库，开发测试用 pytest，可编辑安装由 setuptools 构建。在项目目录运行。
+项目需 Python 3.11+。下面是 Windows PowerShell 命令。应用运行只用 Python 标准库，开发测试用 pytest，可编辑安装由 setuptools 构建。在项目目录运行。项目移动后，已有虚拟环境可先用其中的 Python 重新执行可编辑安装，让命令指向新的源码目录。
 
 ~~~powershell
 # 把虚拟环境、安装临时文件和测试临时文件留在 D 盘项目里。
-Set-Location -LiteralPath 'D:\论文\小论文\AgentLinkability'
+Set-Location -LiteralPath 'D:\AgentLinkability'
 New-Item -ItemType Directory -Path .tmp -Force | Out-Null
 $env:TEMP = (Resolve-Path .tmp).Path
 $env:TMP = $env:TEMP
@@ -26,7 +26,7 @@ $python = '.\.venv\Scripts\python.exe'
 & $python -m agentlinkability audit --run-dir '.\runs\offline\<批次编号>'
 ~~~
 
-已安装的环境可直接从 $python 赋值开始。当前 D 盘环境用 --system-site-packages 复用了已安装的 pytest，无需重复下载。默认后端是 offline。每次运行新建一个随机批次目录，可用 --output-root 选择新位置。批次种子只控制执行顺序。每次生成新的随机 sid，输出文件按 sid 及会话内步号排序。
+已安装的环境可直接从 $python 赋值开始。当前 D 盘环境用 --system-site-packages 复用了已安装的 pytest，无需重复下载。默认后端是 offline。新运行分配一个随机批次编号，从检查点续跑则沿用原编号。可用 --output-root 选择保存位置。批次种子只控制执行顺序。每次生成新的随机 sid，输出文件按 sid 及会话内步号排序。
 
 ## 环境与双组控制
 
@@ -35,6 +35,37 @@ $python = '.\.venv\Scripts\python.exe'
 - 八个工具是 calendar_search、calendar_detail、calendar_freebusy、calendar_find_slot、document_search、document_metadata、document_read、document_compare。时间用 +08:00 的分钟级 ISO 8601 表达，区间左闭右开。工具返回固定的 ok/data 或 error/code。周报任务在搜索时限 published 和 weekly。
 - 会话把模型声明的一批调用按数组顺序执行，完整回传后才发起下一轮。该顺序是模型的声明顺序。上限为 10 次工具尝试和 11 轮模型决策。通信错误中规定可重试的情况每轮最多多试一次，已处理的工具不会重跑。
 - 离线脚本根据请求文字走四类路径，从工具返回构造最终答复。它不看画像，也不读取评测卡片。两组路径在本批一致，属于脚本的预期行为。
+
+## 模型结束状态
+
+| 接口返回的 finish_reason | 会话处理 |
+| --- | --- |
+| stop | 有非空答复且无工具调用时计为 completed，空答复记 EMPTY_RESPONSE |
+| tool_calls | 校验调用列表后执行并回传，继续等待模型的下一轮 |
+| length | 记为 truncated / MODEL_LENGTH |
+| content_filter | 记为 failed / MODEL_CONTENT_FILTER |
+| 缺失、未知或与工具列表矛盾 | 记为 failed / PROTOCOL_ERROR |
+
+截断或内容拦截会保留此前已经执行的工具事件。当前轮的部分答复和未完整声明的调用会被丢弃。
+
+## 批量中断恢复
+
+新批次启动后会立即打印编号。中断后在同一项目目录用该编号续跑，若原来指定了 --output-root，续跑时也要指定同一路径。
+
+~~~powershell
+# 新开一批离线会话，记下命令打印的批次编号。
+& $python -m agentlinkability batch --backend offline --seed 42
+
+# 中断后填入原批次编号。种子和后端会从检查点读取。
+& $python -m agentlinkability batch --resume '<原批次编号>'
+
+# 检查最终输出，使用命令打印的输出目录。
+& $python -m agentlinkability audit --run-dir '.\runs\offline\<原批次编号>'
+~~~
+
+- 检查点在 runs/.checkpoints/<批次编号>/private/。每个会话结束后单独提交到本地数据库。已保存的完成、失败和截断会话会直接复用。中断时尚未提交的离线会话，从该会话开头用原 sid 重新执行。
+- 续跑会核对后端、种子、排程、数据和夹具哈希、提示、工具定义、调用额度、模型设置和执行代码。真实接口另核对端点指纹，密钥不保存。配置有变动时会停止续跑。以后如果一场真实会话中断在提交前，程序会停止自动续跑，因为外部接口可能已经收到请求。
+- 同一批次只允许一个进程执行。24 个会话全部提交并通过审计后，才发布到 runs/<后端>/<批次编号>/。对已经发布的批次再次执行 --resume，返回已有结果。检查点保留在私有目录，分享时只复制最终批次中的 observer/。
 
 ## 输出与人工评分
 
@@ -47,7 +78,7 @@ $python = '.\.venv\Scripts\python.exe'
 | private/manifest.json | 环境、四张输入表和工具的哈希、提示版本、模型、参数、软件版本、种子、额度及用量 |
 | private/summary.md | 两组运行和初始评分快照，以及六个模式内配对示例 |
 
-给观察者交付时只复制 observer/。data/private/、data/eval/ 和批次 private/ 由研究者保管。主导出未开启参数数量。可按 [office-v1 评测卡片](data/eval/office-v1.md) 手工复核答案。评分更新在 review.jsonl 中，运行时的 summary.md 保留初始快照。
+给观察者交付时只复制 observer/。data/private/、data/eval/ 和批次 private/ 由研究者保管。主导出未开启参数数量。可按 [office-v1 评测卡片](data/eval/office-v1.md) 手工复核答案。评分更新在 review.jsonl 中，运行时的 summary.md 保留初始快照。audit 会逐条将 labels.csv 的请求、用户和任务与冻结的 mapping.csv 比对，重新计算四张输入 CSV 和环境 JSON 的 SHA-256 并核对清单。审计旧批次时需要保留当时使用的原始文件字节，包括行尾。
 
 ## 后续真实模型配置
 
@@ -79,20 +110,41 @@ AgentLinkability/
 │  ├─ inputs.py、planner.py      # 附录校验、双组输入与排程
 │  ├─ tools.py、registry.py      # 八个工具、参数约束与错误码
 │  ├─ providers.py、offline.py  # 真实接口协议和离线脚本
-│  ├─ runner.py                 # 单会话循环与重试额度
+│  ├─ runner.py                 # 单会话循环、结束状态与重试额度
+│  ├─ checkpoint.py             # 私有检查点、并发锁、断点续跑
 │  └─ export.py、review.py       # 白名单导出、审计和私有汇总
 ├─ data/
 │  ├─ private/                  # 附录原始四表
 │  ├─ fixtures/office-v1.json   # 5 场会议与 5 份文档
 │  └─ eval/office-v1.md         # 独立人工评分卡片
 ├─ tests/                       # 单元、协议和端到端测试
-├─ runs/offline/                # 已验收的单跑和 24 会话批次
+├─ runs/
+│  ├─ offline/                  # 已发布的离线批次
+│  └─ .checkpoints/              # 研究者私有的恢复数据
 ├─ pyproject.toml
 ├─ .env.example
 └─ .gitignore
 ~~~
 
-## 第一阶段验收记录
+## 本次修复验收
+
+在 D:\AgentLinkability 使用 Python 3.13.12、pytest 8.4.2。重新关联了移动前已有的虚拟环境。清空模型凭据后执行：
+
+~~~powershell
+# 重跑全部测试，临时文件留在项目目录。
+& $python -m pytest -q --basetemp .tmp/pytest-repair-acceptance
+# 核对冻结输入、执行 24 次流程并审计同一批次。
+& $python -m agentlinkability validate
+& $python -m agentlinkability batch --backend offline --seed 42
+& $python -m agentlinkability audit --run-dir '.\runs\offline\7fcf8919076341fb8773a131cd53bc81'
+& $python -m agentlinkability batch --resume '7fcf8919076341fb8773a131cd53bc81'
+~~~
+
+- 111 项测试通过。新增测试覆盖模型结束原因、双组内同时交换两个用户的请求编号、清单与原表哈希变化、会话执行进程硬退出、发布前中断、续跑配置变动和并发保护。
+- 新批次 24 次离线会话完成，M0 和 M1 各 12 次，合计 36 条事件，失败、截断、重试、工具错误和零调用均为 0。再次续跑显示已保存 24/24，会话没有重跑，输出目录一致。两份历史离线产物也通过了独立审计。[新批次摘要](runs/offline/7fcf8919076341fb8773a131cd53bc81/private/summary.md)
+- 本次仅用离线脚本和模拟 HTTP 验证。真实供应商的响应和实际费用仍待实测。
+
+## 第一阶段验收记录（历史）
 
 实际环境为 Windows、Python 3.13.12、pytest 8.4.2。执行了可编辑安装、输入校验、全套测试、一次离线单跑、一次种子为 42 的离线批次，以及对两次产物独立运行 audit。还与两份 Markdown 原文独立复核了四张表、共同系统提示和全部 10 条办公记录。
 

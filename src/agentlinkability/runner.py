@@ -15,8 +15,8 @@ MODEL_FAILURES = frozenset({
     "MODEL_HTTP_ERROR", "PROTOCOL_ERROR",
 })
 RETRYABLE_FAILURES = frozenset({"MODEL_TIMEOUT", "MODEL_RATE_LIMIT", "MODEL_SERVER_ERROR"})
-FAILED_CODES = MODEL_FAILURES | {"EMPTY_RESPONSE", "INTERNAL_ERROR"}
-TRUNCATED_CODES = frozenset({"CALL_LIMIT", "DECISION_LIMIT"})
+FAILED_CODES = MODEL_FAILURES | {"EMPTY_RESPONSE", "INTERNAL_ERROR", "MODEL_CONTENT_FILTER"}
+TRUNCATED_CODES = frozenset({"CALL_LIMIT", "DECISION_LIMIT", "MODEL_LENGTH"})
 
 
 @dataclass(frozen=True)
@@ -51,8 +51,11 @@ def _decide(provider: Provider, messages: list[dict], definitions: list[dict], r
         return provider.decide(messages, definitions)
 
 
-def run_session(plan: PlannedRun, provider: Provider, registry: ToolRegistry) -> RunResult:
-    result = RunResult(uuid4().hex)
+def run_session(
+    plan: PlannedRun, provider: Provider, registry: ToolRegistry, *, sid: str | None = None
+) -> RunResult:
+    # 续跑复用已写入检查点的随机 sid，单跑在这里分配。
+    result = RunResult(sid if sid is not None else uuid4().hex)
     messages = plan.messages()
     definitions = tool_definitions()
     for _ in range(MAX_DECISIONS):
@@ -69,7 +72,19 @@ def run_session(plan: PlannedRun, provider: Provider, registry: ToolRegistry) ->
             result.failure_code = "PROTOCOL_ERROR"
             return result
         result.usage.append(decision.usage)
-        if not decision.calls:
+        reason = decision.finish_reason
+        # 模型截断或拦截后，不执行当轮工具，也不给部分正文记完成。
+        if reason == "length":
+            result.run_status = "truncated"
+            result.failure_code = "MODEL_LENGTH"
+            return result
+        if reason == "content_filter":
+            result.failure_code = "MODEL_CONTENT_FILTER"
+            return result
+        if reason not in ("stop", "tool_calls") or bool(decision.calls) != (reason == "tool_calls"):
+            result.failure_code = "PROTOCOL_ERROR"
+            return result
+        if reason == "stop":
             if isinstance(decision.content, str) and decision.content.strip():
                 result.run_status = "completed"
                 result.failure_code = ""

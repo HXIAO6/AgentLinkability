@@ -4,11 +4,12 @@ import argparse
 from pathlib import Path
 import sys
 
+from .checkpoint import CheckpointError, open_checkpoint, run_checkpointed_batch
 from .export import AuditError, audit_run, write_batch
 from .inputs import DATA_DIR, InputError, load_inputs
 from .offline import ScriptedOfficeProvider
-from .planner import MODES, plan_batch, plan_one
-from .providers import ConfigError, LiveSettings, OpenAICompatibleProvider
+from .planner import MODES, plan_one
+from .providers import ConfigError, LiveSettings, OpenAICompatibleProvider, Provider
 from .registry import TOOL_NAMES, ToolRegistry
 from .runner import run_session
 from .tools import OfficeTools
@@ -24,13 +25,39 @@ def _options() -> argparse.ArgumentParser:
     run.add_argument("--request-id", required=True)
     run.add_argument("--mode", choices=MODES, required=True)
     batch = commands.add_parser("batch", help="按种子打乱并运行全部 24 个会话")
-    batch.add_argument("--seed", type=int, default=42)
+    batch.add_argument("--seed", type=int, help="新批次默认使用 42")
+    batch.add_argument("--resume", metavar="BATCH_ID", help="从私有检查点续跑同一批次")
     for command in (run, batch):
-        command.add_argument("--backend", choices=("offline", "live"), default="offline")
+        command.add_argument("--backend", choices=("offline", "live"), help="新运行默认使用 offline")
         command.add_argument("--output-root", type=Path, default=RUNS_DIR)
     audit = commands.add_parser("audit", help="检查既有产物")
     audit.add_argument("--run-dir", type=Path, required=True)
     return parser
+
+
+def _provider(backend: str) -> Provider:
+    # 离线模式不读取凭据，真实模式缺配置时直接拒绝执行。
+    if backend == "live":
+        return OpenAICompatibleProvider(LiveSettings.from_env())
+    return ScriptedOfficeProvider()
+
+
+def _batch(args, inputs, fixture, environment):
+    output = args.output_root.resolve()
+    backend = args.backend or "offline"
+    seed = 42 if args.seed is None else args.seed
+    provider = _provider(backend) if args.resume is None else None
+    with open_checkpoint(output, args.resume) as checkpoint:
+        if args.resume is not None:
+            frozen = checkpoint.settings()["settings"]
+            if ((args.backend is not None and args.backend != frozen["backend"])
+                or (args.seed is not None and args.seed != frozen["seed"])):
+                raise CheckpointError("续跑配置与原批次不一致（后端或种子）")
+            backend, seed = frozen["backend"], frozen["seed"]
+            provider = _provider(backend)
+        target, counts = run_checkpointed_batch(checkpoint, output, backend, seed, inputs,
+                                                fixture, environment, provider)
+    return target, counts, backend
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,12 +68,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"审计通过：{counts.sessions} 会话、{counts.events} 条事件、{counts.zero_calls} 次零调用")
             return 0
 
-        # 真实模式必须主动选择并配置完整。离线模式不读取任何模型凭据。
-        if args.command in ("run", "batch"):
-            provider = (OpenAICompatibleProvider(LiveSettings.from_env()) if args.backend == "live"
-                        else ScriptedOfficeProvider())
-
-        inputs = load_inputs()
+        inputs = load_inputs(frozen=True)
         fixture = (DATA_DIR / "fixtures" / "office-v1.json").read_bytes()
         environment = OfficeTools(fixture).version
         if args.command == "validate":
@@ -54,18 +76,25 @@ def main(argv: list[str] | None = None) -> int:
                   f"{len(TOOL_NAMES)} 工具、{environment}")
             return 0
 
-        seed = args.seed if args.command == "batch" else None
-        plan = (plan_batch(inputs, seed) if seed is not None
-                else [plan_one(inputs, args.request_id, args.mode)])
-        # 整批共用冻结的夹具字节，每个会话重新加载并重置工具对象。
-        results = [(item, run_session(item, provider, ToolRegistry(OfficeTools(fixture)))) for item in plan]
-        target, counts = write_batch(args.output_root.resolve(), args.backend, seed, inputs, fixture,
-                                     environment, provider, results)
-        print(f'{"离线脚本" if args.backend == "offline" else "真实后端"}：'
+        if args.command == "batch":
+            target, counts, backend = _batch(args, inputs, fixture, environment)
+        else:
+            backend = args.backend or "offline"
+            provider = _provider(backend)
+            item = plan_one(inputs, args.request_id, args.mode)
+            result = run_session(item, provider, ToolRegistry(OfficeTools(fixture)))
+            target, counts = write_batch(args.output_root.resolve(), backend, None, inputs, fixture,
+                                         environment, provider, [(item, result)])
+        print(f'{"离线脚本" if backend == "offline" else "真实后端"}：'
               f"{counts.sessions} 会话、{counts.events} 条事件，产物审计通过")
         print(f"输出目录：{target}")
         return 0
-    except (InputError, ConfigError, AuditError) as exc:
+    except KeyboardInterrupt:
+        message = ("批次已中断，可用上方打印的编号续跑。" if args.command == "batch"
+                   else "命令已中断。")
+        print(message, file=sys.stderr)
+        return 130
+    except (InputError, ConfigError, AuditError, CheckpointError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     except (OSError, ValueError, KeyError, TypeError):

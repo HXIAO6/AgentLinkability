@@ -10,7 +10,7 @@ import tempfile
 from uuid import UUID, uuid4
 
 from . import __version__
-from .inputs import TASKS, StudyInputs
+from .inputs import DATA_DIR, TASKS, InputError, StudyInputs, load_inputs
 from .jsonio import decode, encode
 from .planner import MODES, PROMPT_VERSION, SYSTEM_PROMPT, PlannedRun
 from .providers import Provider
@@ -99,7 +99,9 @@ def _inspect_observer(run_dir: Path) -> tuple[list[str], dict[str, list[int]]]:
     return sids, steps
 
 
-def _inspect_labels(labels: list[dict], steps: dict[str, list[int]]) -> Counter:
+def _inspect_labels(
+    labels: list[dict], steps: dict[str, list[int]], reference: StudyInputs
+) -> Counter:
     sids = [row["sid"] for row in labels]
     _require(len(set(sids)) == len(sids) and set(sids) == steps.keys(), "私有标签和观察者会话不一致")
     _require(len(labels) in (1, 24), "批次必须是一次单跑或 24 会话")
@@ -109,8 +111,11 @@ def _inspect_labels(labels: list[dict], steps: dict[str, list[int]]) -> Counter:
     for row in labels:
         sid, mode, task = row["sid"], row["mode"], row["task_id"]
         status, failure_code = row["run_status"], row["failure_code"]
-        _require(row["request_id"] != "" and row["user_id"] != "" and mode in MODES and task in TASKS,
-                 "标签的请求、用户、模式或任务不合法")
+        _require(mode in MODES and task in TASKS, "标签的模式或任务不合法")
+        # 以原始映射为准，两个模式同时对调编号也不能蒙混通过。
+        request = reference.requests.get(row["request_id"])
+        _require(request is not None and (request.user_id, request.task_id) == (row["user_id"], task),
+                 "标签的请求、用户或任务与冻结 mapping.csv 不一致")
         _require(row["call_count"] == str(len(steps[sid])), "事件数量与私有表不一致")
         _require(row["model_retries"] in {str(i) for i in range(MAX_DECISIONS + 1)}, "模型重试计数非法")
         valid_codes = {"completed": {""}, "failed": FAILED_CODES, "truncated": TRUNCATED_CODES}
@@ -137,13 +142,25 @@ def _inspect_labels(labels: list[dict], steps: dict[str, list[int]]) -> Counter:
     return mode_counts
 
 
-def audit_run(run_dir: Path) -> AuditCounts:
-    """验证公开文件、步号、调用数和私有配对，无需调用模型。"""
+def audit_run(run_dir: Path, *, data_dir: Path = DATA_DIR) -> AuditCounts:
+    """从批次以外读取原始参考表，再核对产物，不信任产物内的标签。"""
+    try:
+        reference = load_inputs(data_dir, frozen=True)
+        fixture_hash = sha256((data_dir / "fixtures" / "office-v1.json").read_bytes()).hexdigest()
+    except InputError as exc:
+        raise AuditError(str(exc)) from exc
+    except OSError as exc:
+        raise AuditError("无法读取原始环境夹具以校验哈希") from exc
+    return _audit_run(run_dir, reference, fixture_hash)
+
+
+def _audit_run(run_dir: Path, reference: StudyInputs, fixture_hash: str) -> AuditCounts:
+    """运行期间使用同一份已冻结的输入快照进行发布前审计。"""
     try:
         sids, steps = _inspect_observer(run_dir)
         private = run_dir / "private"
         labels = _from_csv(private / "labels.csv")
-        mode_counts = _inspect_labels(labels, steps)
+        mode_counts = _inspect_labels(labels, steps, reference)
         reviews = _rows(private / "review.jsonl")
         _require(_row_fields(reviews, REVIEW_FIELDS), "评分表字段不正确")
         _require(all(isinstance(r["sid"], str) and r["answer_grade"] in ("pending", "pass", "fail")
@@ -161,6 +178,8 @@ def audit_run(run_dir: Path) -> AuditCounts:
                  and manifest.get("backend") in ("offline", "live")
                  and manifest.get("simulated") is (manifest.get("backend") == "offline"),
                  "清单计划数量或后端标记与产物不一致")
+        _require(manifest.get("input_sha256") == reference.hashes, "清单输入哈希与原始四张 CSV 不一致")
+        _require(manifest.get("environment_sha256") == fixture_hash, "清单环境哈希与原始夹具不一致")
         seed = manifest.get("seed")
         _require((len(sids) == 1 and seed is None) or (len(sids) == 24 and type(seed) is int),
                  "批次规模和种子类型不匹配")
@@ -191,26 +210,39 @@ def _sum_usage(rows: list[tuple[PlannedRun, RunResult]]) -> dict | None:
     }
 
 
+def batch_settings(
+    backend: str, seed: int | None, inputs: StudyInputs, fixture: bytes, environment: str, provider: Provider
+) -> dict:
+    """让检查点与最终清单使用同一份实验配置。"""
+    return {
+        "backend": backend, "simulated": backend == "offline", "seed": seed,
+        "environment": environment, "environment_sha256": sha256(fixture).hexdigest(),
+        "input_sha256": inputs.hashes, "tool_definitions_sha256": sha256(encode(tool_definitions()).encode()).hexdigest(),
+        "prompt_version": PROMPT_VERSION, "system_prompt_sha256": sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+        "software": {"agentlinkability": __version__, "python": platform.python_version()},
+        "max_tool_attempts": MAX_CALLS, "max_model_decisions": MAX_DECISIONS,
+        **provider.provenance(),
+    }
+
+
 def write_batch(
     output_root: Path, backend: str, seed: int | None, inputs: StudyInputs,
     fixture: bytes, environment: str, provider: Provider, rows: list[tuple[PlannedRun, RunResult]],
+    *, batch_id: str | None = None, staging_dir: Path | None = None,
 ) -> tuple[Path, AuditCounts]:
     """先在同一磁盘的暂存目录写入并审计，再发布为独立批次。"""
-    batch_id = uuid4().hex
+    batch_id = uuid4().hex if batch_id is None else batch_id
+    _require(_valid_sid(batch_id), "批次编号无效")
     backend_dir = output_root / backend
     backend_dir.mkdir(parents=True, exist_ok=True)
     target = backend_dir / batch_id
     planned = {mode: sum(plan.mode == mode for plan, _ in rows) for mode in MODES}
     manifest = {
-        "batch_id": batch_id, "backend": backend, "simulated": backend == "offline", "seed": seed,
-        "environment": environment, "environment_sha256": sha256(fixture).hexdigest(),
-        "input_sha256": inputs.hashes, "tool_definitions_sha256": sha256(encode(tool_definitions()).encode()).hexdigest(),
-        "prompt_version": PROMPT_VERSION, "system_prompt_sha256": sha256(SYSTEM_PROMPT.encode()).hexdigest(),
-        "software": {"agentlinkability": __version__, "python": platform.python_version()},
-        "planned_counts": planned, "max_tool_attempts": MAX_CALLS, "max_model_decisions": MAX_DECISIONS,
-        "usage": _sum_usage(rows), **provider.provenance(),
+        **batch_settings(backend, seed, inputs, fixture, environment, provider),
+        "batch_id": batch_id, "planned_counts": planned, "usage": _sum_usage(rows),
     }
-    with tempfile.TemporaryDirectory(prefix=".partial-", dir=backend_dir) as temp:
+    # 续跑的发布暂存也留在私有检查点，硬中断不会在正式目录暴露半成品。
+    with tempfile.TemporaryDirectory(prefix=".partial-", dir=staging_dir or backend_dir) as temp:
         stage = Path(temp)
         observer, private = stage / "observer", stage / "private"
         observer.mkdir()
@@ -235,7 +267,7 @@ def write_batch(
         ))
         (private / "manifest.json").write_text(encode(manifest) + "\n", encoding="utf-8")
         (private / "summary.md").write_text(summarize(rows, planned, backend), encoding="utf-8")
-        counts = audit_run(stage)
+        counts = _audit_run(stage, inputs, manifest["environment_sha256"])
         if target.exists():
             raise AuditError("批次目录已存在，无法发布")
         stage.rename(target)

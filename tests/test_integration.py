@@ -1,7 +1,6 @@
 """从实际命令到观察者文件，检查输出隔离和完整批次。"""
 
 import csv
-from dataclasses import replace
 from hashlib import sha256
 import io
 from pathlib import Path
@@ -125,9 +124,9 @@ def test_zero_call_and_failed_sessions_are_preserved(tmp_path, inputs, single_pl
 
 
 def test_sentinels_never_reach_observer(tmp_path, inputs, single_plan, fixture_bytes):
-    sentinels = ["ARG_SENTINEL", "RESULT_SENTINEL", "ERROR_SENTINEL", "PRIVATE_SENTINEL",
+    # 审计要求真实附录标签，直接检查这个私有用户编号是否泄漏。
+    sentinels = ["ARG_SENTINEL", "RESULT_SENTINEL", "ERROR_SENTINEL", single_plan.request.user_id,
                  "UNKNOWN_SENTINEL", "CALL_ID_SENTINEL", "FINAL_SENTINEL"]
-    private_plan = replace(single_plan, request=replace(single_plan.request, user_id=sentinels[3]))
 
     class WithSentinels(ScriptedOfficeProvider):
         def decide(self, messages, tools):
@@ -135,7 +134,7 @@ def test_sentinels_never_reach_observer(tmp_path, inputs, single_plan, fixture_b
                 return Decision(calls=(
                     ToolCall(sentinels[5], "document_read", encode({"doc_id": sentinels[0]})),
                     ToolCall("second", sentinels[4], "{}"),
-                ))
+                ), finish_reason="tool_calls")
             assert sentinels[1] in messages[-2]["content"] and sentinels[2] in messages[-1]["content"]
             return Decision(content=sentinels[-1])
 
@@ -147,9 +146,9 @@ def test_sentinels_never_reach_observer(tmp_path, inputs, single_plan, fixture_b
             return {"status": "error", "code": sentinels[2]}
 
     provider = WithSentinels()
-    result = run_session(private_plan, provider, SentinelRegistry())
+    result = run_session(single_plan, provider, SentinelRegistry())
     batch, counts = write_batch(tmp_path, "offline", None, inputs, fixture_bytes, "office-v1",
-                                provider, [(private_plan, result)])
+                                provider, [(single_plan, result)])
     assert counts.events == 2
     observable = "".join(file.read_text(encoding="utf-8") for file in (batch / "observer").iterdir())
     assert not any(item in observable for item in sentinels)
@@ -204,7 +203,10 @@ def test_live_adapter_and_loop_with_fake_http(single_plan, registry):
         def open(self, request, timeout):
             sent.append(decode(request.data))
             message = {"tool_calls": mock_calls} if len(sent) == 1 else {"content": "返回最终答复"}
-            return io.BytesIO(encode({"choices": [{"message": message}], "usage": {"total_tokens": 8}}).encode())
+            reason = "tool_calls" if len(sent) == 1 else "stop"
+            return io.BytesIO(encode({
+                "choices": [{"message": message, "finish_reason": reason}], "usage": {"total_tokens": 8},
+            }).encode())
 
     provider = OpenAICompatibleProvider(LiveSettings("https://model.example/v1", "fake", "fake-key", 0.2, 60), FakeHTTP())
     result = run_session(single_plan, provider, registry)
@@ -212,3 +214,77 @@ def test_live_adapter_and_loop_with_fake_http(single_plan, registry):
     assert sent[0]["messages"] == single_plan.messages() and sent[0]["tool_choice"] == "auto"
     assert [m["tool_call_id"] for m in sent[1]["messages"][-2:]] == ["b", "a"]
     assert result.usage == [{"total_tokens": 8}, {"total_tokens": 8}]
+
+def test_audit_rejects_swapping_two_users_request_ids_in_both_modes(tmp_path):
+    assert main(["batch", "--output-root", str(tmp_path)]) == 0
+    batch = _only_batch(tmp_path)
+    path = batch / "private" / "labels.csv"
+    rows = _labels(path)
+    switched = {"v7m4": "k2q9", "k2q9": "v7m4"}
+    # 两个用户同为任务 A，交换在双组中都做，表面上的配对关系仍然齐整。
+    for row in rows:
+        row["request_id"] = switched.get(row["request_id"], row["request_id"])
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    with pytest.raises(AuditError, match="冻结 mapping.csv"):
+        audit_run(batch)
+
+
+@pytest.mark.parametrize("field,issue", [
+    ("input_sha256", "清单输入哈希"),
+    ("environment_sha256", "清单环境哈希"),
+])
+def test_audit_recomputes_manifest_input_hashes(tmp_path, field, issue):
+    assert main(["run", "--request-id", "v7m4", "--mode", "M0", "--output-root", str(tmp_path)]) == 0
+    batch = _only_batch(tmp_path)
+    path = batch / "private" / "manifest.json"
+    manifest = decode(path.read_bytes())
+    if field == "input_sha256":
+        manifest[field]["mapping.csv"] = "0" * 64
+    else:
+        manifest[field] = "0" * 64
+    path.write_text(encode(manifest), encoding="utf-8")
+    with pytest.raises(AuditError, match=issue):
+        audit_run(batch)
+
+
+def test_audit_rejects_modified_reference_even_when_manifest_hash_matches(tmp_path):
+    import shutil
+
+    from agentlinkability.inputs import DATA_DIR
+
+    output, reference = tmp_path / "runs", tmp_path / "data"
+    assert main(["run", "--request-id", "v7m4", "--mode", "M0", "--output-root", str(output)]) == 0
+    batch = _only_batch(output)
+    shutil.copytree(DATA_DIR, reference)
+    mapping = reference / "private" / "mapping.csv"
+    raw = mapping.read_bytes().replace(b"v7m4,U01,A", b"v7m4,U02,A").replace(b"k2q9,U02,A", b"k2q9,U01,A")
+    mapping.write_bytes(raw)
+    # 同时更新原文件和清单时，仍要过独立冻结基准。
+    path = batch / "private" / "manifest.json"
+    manifest = decode(path.read_bytes())
+    manifest["input_sha256"]["mapping.csv"] = sha256(raw).hexdigest()
+    path.write_text(encode(manifest), encoding="utf-8")
+    with pytest.raises(AuditError, match="mapping.csv 与冻结输入的哈希"):
+        audit_run(batch, data_dir=reference)
+
+
+@pytest.mark.parametrize("reason,expected,code", [
+    ("length", "truncated", "MODEL_LENGTH"), ("content_filter", "failed", "MODEL_CONTENT_FILTER"),
+])
+def test_model_finish_status_is_preserved_in_exports(
+    tmp_path, inputs, single_plan, registry, fixture_bytes, reason, expected, code
+):
+    class Terminal(ScriptedOfficeProvider):
+        def decide(self, messages, tools):
+            return Decision("不完整答复", finish_reason=reason)
+    provider = Terminal()
+    result = run_session(single_plan, provider, registry)
+    batch, counts = write_batch(tmp_path, "offline", None, inputs, fixture_bytes, "office-v1",
+                                provider, [(single_plan, result)])
+    label, = _labels(batch / "private" / "labels.csv")
+    review, = _jsonl(batch / "private" / "review.jsonl")
+    assert label["run_status"] == expected and label["failure_code"] == code
+    assert counts.sessions == 1 and counts.events == 0 and review["final_answer"] is None
