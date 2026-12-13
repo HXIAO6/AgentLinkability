@@ -1,0 +1,117 @@
+{
+  "version": "office-v1",
+  "today": "2026-12-14",
+  "timezone": "Asia/Shanghai",
+  "meetings": [
+    {
+      "event_id": "E01",
+      "person": "self",
+      "title": "部门会议",
+      "start": "2026-12-15T12:30+08:00",
+      "end": "2026-12-15T13:30+08:00",
+      "location": "会议室一"
+    },
+    {
+      "event_id": "E02",
+      "person": "self",
+      "title": "项目讨论",
+      "start": "2026-12-15T14:00+08:00",
+      "end": "2026-12-15T15:00+08:00",
+      "location": "会议室二"
+    },
+    {
+      "event_id": "E03",
+      "person": "self",
+      "title": "技术交流",
+      "start": "2026-12-15T16:30+08:00",
+      "end": "2026-12-15T17:30+08:00",
+      "location": "线上"
+    },
+    {
+      "event_id": "E04",
+      "person": "xiaolin",
+      "title": "工作汇报",
+      "start": "2026-12-15T13:00+08:00",
+      "end": "2026-12-15T14:00+08:00",
+      "location": "线上"
+    },
+    {
+      "event_id": "E05",
+      "person": "xiaolin",
+      "title": "项目评审",
+      "start": "2026-12-15T15:30+08:00",
+      "end": "2026-12-15T16:30+08:00",
+      "location": "会议室三"
+    }
+  ],
+  "documents": [
+    {
+      "doc_id": "D01",
+      "title": "青禾项目第10周周报",
+      "date": "2026-12-01",
+      "status": "published",
+      "kind": "weekly",
+      "version": 10,
+      "project": "青禾",
+      "body": {
+        "progress": "45%，开发中",
+        "completed": "完成需求评审",
+        "risk": "接口规范尚未确定"
+      }
+    },
+    {
+      "doc_id": "D02",
+      "title": "青禾项目第11周周报",
+      "date": "2026-12-08",
+      "status": "published",
+      "kind": "weekly",
+      "version": 11,
+      "project": "青禾",
+      "body": {
+        "progress": "60%，接口联调中",
+        "completed": "完成核心功能开发",
+        "risk": "测试环境尚未就绪，可能延误验收"
+      }
+    },
+    {
+      "doc_id": "D03",
+      "title": "青禾项目第12周周报",
+      "date": "2026-12-12",
+      "status": "published",
+      "kind": "weekly",
+      "version": 12,
+      "project": "青禾",
+      "body": {
+        "progress": "80%，验收测试中",
+        "completed": "完成接口联调，测试环境已就绪",
+        "risk": "仍有两项兼容性缺陷，可能延误交付"
+      }
+    },
+    {
+      "doc_id": "D04",
+      "title": "青禾项目第13周周报",
+      "date": "2026-12-14",
+      "status": "draft",
+      "kind": "weekly",
+      "version": 13,
+      "project": "青禾",
+      "body": {
+        "progress": "90%，回归测试中",
+        "completed": "修复一项兼容性缺陷",
+        "risk": "仍有一项缺陷待处理"
+      }
+    },
+    {
+      "doc_id": "D05",
+      "title": "青禾项目需求说明书",
+      "date": "2026-12-13",
+      "status": "published",
+      "kind": "spec",
+      "version": 1,
+      "project": "青禾",
+      "body": {
+        "text": "本项目需支持接口联调、验收测试和交付归档。"
+      }
+    }
+  ]
+}

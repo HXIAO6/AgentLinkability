@@ -1,0 +1,20 @@
+# 项目安装和测试共用这份配置，执行代码只依赖 Python 标准库。
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentlinkability"
+version = "0.1.0"
+description = "Office-v1 tool trace collection and offline verification"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

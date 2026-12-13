@@ -1,0 +1,19 @@
+# 私有副本、运行产物和本地依赖留在当前机器。
+.venv/
+.tmp/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.env
+.env.*
+!.env.example
+runs/
+data/private/*
+!data/private/profiles.csv
+!data/private/users.csv
+!data/private/mapping.csv
+!data/private/requests.csv
+data/eval/local/
