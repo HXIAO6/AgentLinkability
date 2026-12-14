@@ -1,0 +1,91 @@
+{
+  "batch_id": "f93247250354463eb16d0fe4d968de37",
+  "backend": "live",
+  "simulated": false,
+  "seed": 42,
+  "environment": "complex-v1",
+  "environment_sha256": "0f47afbfd8c139f2d428884670f4309d8052a0cd98c68a84efccbfdd44ed522a",
+  "input_sha256": {
+    "profiles.csv": "f688fc4b6356ff4b5cbf9329b927564926c4500da68fbfb65054151adf23e380",
+    "users.csv": "e4e802392775355d9efea5028e791a65a99f0ea7d9367100aa2d69e00c2a19f1",
+    "complex_requests.csv": "aba3760550ad76227fa257474259ee881a922654642f0587779970ae6a10b83e"
+  },
+  "tool_definitions_sha256": "fe993f2131fbf681016af844dd41dd4c3ebbbc3bd6c2a95fd6424fa57d33fa04",
+  "prompt_version": "complex-prompt-v1",
+  "system_prompt_sha256": "e93276595f56911ed9f311fec3c84077ce711df993fbb46c5b43b3d4e583516f",
+  "software": {
+    "agentlinkability": "0.1.0",
+    "python": "3.13.12"
+  },
+  "planned_counts": {
+    "M0": 12,
+    "M1": 12
+  },
+  "max_tool_attempts": 10,
+  "max_model_decisions": 11,
+  "model": "deepseek-flash",
+  "parameters": {
+    "temperature": null,
+    "timeout_seconds": 60.0,
+    "tool_choice": "auto",
+    "stream": false,
+    "transport_extra_retries": 1,
+    "thinking": "disabled"
+  },
+  "usage": {
+    "responses": 78,
+    "responses_with_usage": 78,
+    "prompt_tokens": 183654,
+    "completion_tokens": 19432,
+    "total_tokens": 203086
+  },
+  "experiment": "pilot_02b",
+  "code_commit": "46f9153122e02574ed0a5c8b0368d848597e0b6c",
+  "collection_source_sha256": "b09c4f1da1a2bd865bd8893e4d40fcddaa955be3f8654ea71323f850cc00af18",
+  "timing": {
+    "start_local": "2026-12-14T15:12:33+08:00",
+    "end_local": "2026-12-14T15:17:14+08:00",
+    "timezone": "Asia/Shanghai",
+    "basis": "本机检查点创建及采集清单写入时间"
+  },
+  "grid": {
+    "users": [
+      "U01",
+      "U02",
+      "U03"
+    ],
+    "tasks": [
+      "E",
+      "F",
+      "G",
+      "H"
+    ],
+    "modes": [
+      "M0",
+      "M1"
+    ],
+    "repeats": 1
+  },
+  "frozen_design_sha256": {
+    "environment.md": "127ad7965e0400df92f5cd06f931cade5a811c77d4409ea2c6d5daa18f5a1620",
+    "evaluation_rules.md": "277cea877656042d3b6eb6cb85a450fd36936867aa3fd216fbdf40edabe16d11",
+    "request_quality.md": "cced5359f43ef44e17cb49ed0052a5b574866a34b9e661f33f6a55d5a9af5fa9",
+    "requests.csv": "aba3760550ad76227fa257474259ee881a922654642f0587779970ae6a10b83e"
+  },
+  "raw_artifact_sha256": {
+    "events.jsonl": "df126226c138b6db0c9cf0e99ff980cab1f99553a7cf2f4f12da626d9ac3556f",
+    "labels.csv": "25c3a296f3b4d910615baaf8db571853b273d7e69147794d5086478b3ab9d92c",
+    "manifest.json": "84d8bb9d88d9153f2b5ba886c5cdbf47b22e2098b3035adc6cf2c42e96e69722",
+    "review.jsonl": "9d170b5e863b6cef62e808bca4296b755cdcd1ed82640b0c89f143896057c3b8",
+    "sessions.jsonl": "2dcb6988f4ac315900c82a27f47c2065ecc364fcb9762233eaa594a524660f7d",
+    "summary.md": "30b2a1afd68252a0c24c557d4bd5ac1142a6673968468d286c5a1e79fb255501"
+  },
+  "grading": {
+    "method": "Codex 逐条对照冻结评测规则与夹具",
+    "preference_review": "pending"
+  },
+  "billing": {
+    "actual_amount": null,
+    "note": "采集接口未提供账单金额。"
+  }
+}
