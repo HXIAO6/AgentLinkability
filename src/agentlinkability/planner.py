@@ -1,9 +1,9 @@
 """双组只在系统提示的最后一行产生差异。"""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from random import Random
 
-from .inputs import InputError, StudyInputs, StudyRequest
+from .inputs import TASKS, InputError, StudyInputs, StudyRequest
 
 MODES = ("M0", "M1")
 PROMPT_VERSION = "office-prompt-v1"
@@ -21,6 +21,7 @@ class PlannedRun:
     request: StudyRequest
     mode: str
     system_prompt: str
+    repeat_id: int | None = None
 
     def messages(self) -> list[dict]:
         # 每次产生新列表与新消息对象，防止上一次会话残留。
@@ -40,8 +41,24 @@ def plan_one(inputs: StudyInputs, request_id: str, mode: str) -> PlannedRun:
     return PlannedRun(request, mode, prompt)
 
 
-def plan_batch(inputs: StudyInputs, seed: int) -> list[PlannedRun]:
+def batch_conditions(inputs: StudyInputs, task: str | None, repeats: int):
+    """按固定顺序列出完整设计，供排程和审计共用。"""
+    if (task is not None and task not in TASKS) or type(repeats) is not int or repeats < 1:
+        raise InputError("任务编号非法或重复次数不是正整数")
+    numbers = range(1, repeats + 1) if task is not None or repeats != 1 else (None,)
+    return (
+        (key, mode, repeat_id)
+        for key, request in sorted(inputs.requests.items()) if task is None or request.task_id == task
+        for mode in MODES for repeat_id in numbers
+    )
+
+
+def plan_batch(
+    inputs: StudyInputs, seed: int, *, task: str | None = None, repeats: int = 1
+) -> list[PlannedRun]:
+    # repeat_id 只保留在计划中，messages() 仍只使用原始提示和请求。
+    plan = [replace(plan_one(inputs, key, mode), repeat_id=repeat_id)
+            for key, mode, repeat_id in batch_conditions(inputs, task, repeats)]
     # 使用独立随机数对象，种子只影响排程，不进入模型或会话编号。
-    plan = [plan_one(inputs, key, mode) for key in sorted(inputs.requests) for mode in MODES]
     Random(seed).shuffle(plan)
     return plan

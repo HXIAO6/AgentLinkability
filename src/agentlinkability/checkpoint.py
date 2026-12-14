@@ -153,9 +153,11 @@ def _published_batch(
     counts = audit_run(target)
     manifest = decode((target / "private" / "manifest.json").read_bytes())
     with (target / "private" / "labels.csv").open(encoding="utf-8", newline="") as handle:
-        labels = {row["sid"]: (row["request_id"], row["mode"]) for row in csv.DictReader(handle)}
+        labels = {row["sid"]: (row["request_id"], row["mode"], row.get("repeat_id"))
+                  for row in csv.DictReader(handle)}
     expected = {
-        sid: (item.request.request_id, item.mode) for item, (sid, _) in zip(plan, saved)
+        sid: (item.request.request_id, item.mode, str(item.repeat_id) if item.repeat_id is not None else None)
+        for item, (sid, _) in zip(plan, saved)
     }
     if (
         manifest.get("batch_id") != checkpoint.batch_id
@@ -169,13 +171,18 @@ def _published_batch(
 
 def run_checkpointed_batch(
     checkpoint: Checkpoint, output_root: Path, backend: str, seed: int, inputs: StudyInputs,
-    fixture: bytes, environment: str, provider: Provider,
+    fixture: bytes, environment: str, provider: Provider, *, task: str | None = None, repeats: int = 1,
 ) -> tuple[Path, AuditCounts]:
-    plan = plan_batch(inputs, seed)
-    settings = batch_settings(backend, seed, inputs, fixture, environment, provider)
+    plan = plan_batch(inputs, seed, task=task, repeats=repeats)
+    settings = batch_settings(backend, seed, inputs, fixture, environment, provider, task=task, repeats=repeats)
+    # 检查点以排程位置区分重复，避免同一请求的五次会话互相覆盖。
+    conditions = [[item.request.request_id, item.mode] for item in plan]
+    if "repeats" in settings:
+        for condition, item in zip(conditions, plan):
+            condition.append(item.repeat_id)
     checkpoint.bind({
         "schema": SCHEMA_VERSION, "settings": settings, "source_sha256": _source_hash(),
-        "plan": [[item.request.request_id, item.mode] for item in plan],
+        "plan": conditions,
     })
     saved = checkpoint.results(len(plan))
     print(f"批次编号：{checkpoint.batch_id}，已保存 {sum(result is not None for _, result in saved)}/{len(plan)} 会话",
@@ -195,4 +202,5 @@ def run_checkpointed_batch(
             checkpoint.commit(position, result)
         rows.append((item, result))
     return write_batch(output_root, backend, seed, inputs, fixture, environment, provider,
-                       rows, batch_id=checkpoint.batch_id, staging_dir=checkpoint.private)
+                       rows, batch_id=checkpoint.batch_id, staging_dir=checkpoint.private,
+                       task=task, repeats=repeats)

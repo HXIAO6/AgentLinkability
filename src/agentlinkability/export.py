@@ -1,6 +1,6 @@
 """按白名单写观察者产物，并在发布整批之前审计。"""
 
-from collections import Counter, defaultdict
+from collections import Counter
 import csv
 from dataclasses import dataclass
 from hashlib import sha256
@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from . import __version__
 from .inputs import DATA_DIR, TASKS, InputError, StudyInputs, load_inputs
 from .jsonio import decode, encode
-from .planner import MODES, PROMPT_VERSION, SYSTEM_PROMPT, PlannedRun
+from .planner import MODES, PROMPT_VERSION, SYSTEM_PROMPT, PlannedRun, batch_conditions
 from .providers import Provider
 from .registry import TOOL_NAMES, UNKNOWN, tool_definitions
 from .review import summarize
@@ -22,6 +22,7 @@ LABEL_FIELDS = (
     "sid", "request_id", "user_id", "task_id", "mode", "run_status", "call_count",
     "model_retries", "failure_code",
 )
+REPEAT_LABEL_FIELDS = (*LABEL_FIELDS, "repeat_id")
 REVIEW_FIELDS = {"sid", "final_answer", "answer_grade", "preference_review"}
 OBSERVER_FILES = {"sessions.jsonl", "events.jsonl"}
 
@@ -59,12 +60,12 @@ def _valid_sid(value) -> bool:
         return False
 
 
-def _from_csv(path: Path) -> list[dict[str, str]]:
+def _from_csv(path: Path, fields: tuple[str, ...]) -> list[dict[str, str]]:
     with path.open(encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle, strict=True)
-        _require(tuple(reader.fieldnames or ()) == LABEL_FIELDS, "标签表列不正确")
+        _require(tuple(reader.fieldnames or ()) == fields, "标签表列不正确")
         rows = list(reader)
-    _require(all(row.keys() == set(LABEL_FIELDS) and all(v is not None for v in row.values())
+    _require(all(row.keys() == set(fields) and all(v is not None for v in row.values())
                  for row in rows), "标签表行缺字段或多字段")
     return rows
 
@@ -100,14 +101,13 @@ def _inspect_observer(run_dir: Path) -> tuple[list[str], dict[str, list[int]]]:
 
 
 def _inspect_labels(
-    labels: list[dict], steps: dict[str, list[int]], reference: StudyInputs
+    labels: list[dict], steps: dict[str, list[int]], reference: StudyInputs,
+    expected: set[tuple[str, str, str | None]] | None,
 ) -> Counter:
     sids = [row["sid"] for row in labels]
     _require(len(set(sids)) == len(sids) and set(sids) == steps.keys(), "私有标签和观察者会话不一致")
-    _require(len(labels) in (1, 24), "批次必须是一次单跑或 24 会话")
     mode_counts: Counter = Counter()
-    per_mode = defaultdict(set)
-    request_bindings = {}
+    seen = set()
     for row in labels:
         sid, mode, task = row["sid"], row["mode"], row["task_id"]
         status, failure_code = row["run_status"], row["failure_code"]
@@ -122,23 +122,12 @@ def _inspect_labels(
         _require(status in valid_codes and failure_code in valid_codes[status], "会话状态和失败码不匹配")
         if failure_code == "CALL_LIMIT":
             _require(len(steps[sid]) == MAX_CALLS, "额度截断的调用数不正确")
-        pair = (row["user_id"], task)
-        _require(pair not in per_mode[mode], "同一模式下用户任务组合重复")
-        binding = request_bindings.setdefault(row["request_id"], pair)
-        _require(binding == pair, "同一请求被绑定至不同用户任务")
-        per_mode[mode].add(pair)
+        condition = (row["request_id"], mode, row.get("repeat_id"))
+        _require(condition not in seen, "用户、任务、模式及重复编号的组合有重复")
+        seen.add(condition)
         mode_counts[mode] += 1
-    if len(labels) == 24:
-        pairs = per_mode["M0"]
-        users = {user for user, _ in pairs}
-        _require(mode_counts == {"M0": 12, "M1": 12} and len(users) == 3
-                 and pairs == per_mode["M1"] == {(u, task) for u in users for task in TASKS}
-                 and len(request_bindings) == 12, "双组未各自覆盖全部 12 个相同请求")
-        # 两组同一用户任务必须共用一个请求编号。
-        pairs_to_requests = defaultdict(set)
-        for request, pair in request_bindings.items():
-            pairs_to_requests[pair].add(request)
-        _require(all(len(keys) == 1 for keys in pairs_to_requests.values()), "双组没有复用相同请求编号")
+    if expected is not None:
+        _require(seen == expected, "会话组合与计划不一致，请检查任务和重复编号")
     return mode_counts
 
 
@@ -159,8 +148,25 @@ def _audit_run(run_dir: Path, reference: StudyInputs, fixture_hash: str) -> Audi
     try:
         sids, steps = _inspect_observer(run_dir)
         private = run_dir / "private"
-        labels = _from_csv(private / "labels.csv")
-        mode_counts = _inspect_labels(labels, steps, reference)
+        manifest = decode((private / "manifest.json").read_bytes())
+        _require(isinstance(manifest, dict), "清单必须是 JSON 对象")
+        seed, task, repeats = manifest.get("seed"), manifest.get("task"), manifest.get("repeats", 1)
+        repeated = "task" in manifest or "repeats" in manifest
+        fields = REPEAT_LABEL_FIELDS if repeated else LABEL_FIELDS
+        expected = None
+        if seed is None:
+            _require(len(sids) == 1 and not repeated, "单次运行的批次配置不正确")
+        else:
+            _require(type(seed) is int and type(repeats) is int and repeats >= 1
+                     and (task is None or task in TASKS)
+                     and repeated == (task is not None or repeats != 1), "批次任务、种子或重复次数不正确")
+            # 先核对总数，再展开设计，避免审计被异常大的重复次数拖住。
+            count = sum(task is None or task == request.task_id for request in reference.requests.values())
+            _require(len(sids) == count * len(MODES) * repeats, "会话总数与选定任务及重复次数不符")
+            expected = {(key, mode, str(rep) if rep is not None else None)
+                        for key, mode, rep in batch_conditions(reference, task, repeats)}
+        labels = _from_csv(private / "labels.csv", fields)
+        mode_counts = _inspect_labels(labels, steps, reference, expected)
         reviews = _rows(private / "review.jsonl")
         _require(_row_fields(reviews, REVIEW_FIELDS), "评分表字段不正确")
         _require(all(isinstance(r["sid"], str) and r["answer_grade"] in ("pending", "pass", "fail")
@@ -172,7 +178,6 @@ def _audit_run(run_dir: Path, reference: StudyInputs, fixture_hash: str) -> Audi
             is_valid_answer = isinstance(answer, str) and answer.strip()
             _require(bool(is_valid_answer) if statuses[row["sid"]] == "completed" else answer is None,
                      "最终答复与会话状态不匹配")
-        manifest = decode((private / "manifest.json").read_bytes())
         counts = {mode: mode_counts[mode] for mode in MODES}
         _require(isinstance(manifest, dict) and manifest.get("planned_counts") == counts
                  and manifest.get("backend") in ("offline", "live")
@@ -180,9 +185,6 @@ def _audit_run(run_dir: Path, reference: StudyInputs, fixture_hash: str) -> Audi
                  "清单计划数量或后端标记与产物不一致")
         _require(manifest.get("input_sha256") == reference.hashes, "清单输入哈希与原始四张 CSV 不一致")
         _require(manifest.get("environment_sha256") == fixture_hash, "清单环境哈希与原始夹具不一致")
-        seed = manifest.get("seed")
-        _require((len(sids) == 1 and seed is None) or (len(sids) == 24 and type(seed) is int),
-                 "批次规模和种子类型不匹配")
         _require((private / "summary.md").is_file(), "缺少私有汇总")
         return AuditCounts(len(sids), sum(map(len, steps.values())), sum(not seq for seq in steps.values()), counts)
     except AuditError:
@@ -211,7 +213,8 @@ def _sum_usage(rows: list[tuple[PlannedRun, RunResult]]) -> dict | None:
 
 
 def batch_settings(
-    backend: str, seed: int | None, inputs: StudyInputs, fixture: bytes, environment: str, provider: Provider
+    backend: str, seed: int | None, inputs: StudyInputs, fixture: bytes, environment: str, provider: Provider,
+    *, task: str | None = None, repeats: int = 1,
 ) -> dict:
     """让检查点与最终清单使用同一份实验配置。"""
     return {
@@ -222,6 +225,7 @@ def batch_settings(
         "software": {"agentlinkability": __version__, "python": platform.python_version()},
         "max_tool_attempts": MAX_CALLS, "max_model_decisions": MAX_DECISIONS,
         **provider.provenance(),
+        **({"task": task, "repeats": repeats} if task is not None or repeats != 1 else {}),
     }
 
 
@@ -229,6 +233,7 @@ def write_batch(
     output_root: Path, backend: str, seed: int | None, inputs: StudyInputs,
     fixture: bytes, environment: str, provider: Provider, rows: list[tuple[PlannedRun, RunResult]],
     *, batch_id: str | None = None, staging_dir: Path | None = None,
+    task: str | None = None, repeats: int = 1,
 ) -> tuple[Path, AuditCounts]:
     """先在同一磁盘的暂存目录写入并审计，再发布为独立批次。"""
     batch_id = uuid4().hex if batch_id is None else batch_id
@@ -238,7 +243,7 @@ def write_batch(
     target = backend_dir / batch_id
     planned = {mode: sum(plan.mode == mode for plan, _ in rows) for mode in MODES}
     manifest = {
-        **batch_settings(backend, seed, inputs, fixture, environment, provider),
+        **batch_settings(backend, seed, inputs, fixture, environment, provider, task=task, repeats=repeats),
         "batch_id": batch_id, "planned_counts": planned, "usage": _sum_usage(rows),
     }
     # 续跑的发布暂存也留在私有检查点，硬中断不会在正式目录暴露半成品。
@@ -255,11 +260,14 @@ def write_batch(
         ))
         with (private / "labels.csv").open("x", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle)
-            writer.writerow(LABEL_FIELDS)
+            # 重复编号只写私有标签，观察者文件仍使用原来的字段白名单。
+            repeated = "repeats" in manifest
+            writer.writerow(REPEAT_LABEL_FIELDS if repeated else LABEL_FIELDS)
             for plan, run in ordered:
                 req = plan.request
-                writer.writerow((run.sid, req.request_id, req.user_id, req.task_id, plan.mode,
-                                 run.run_status, len(run.events), run.model_retries, run.failure_code))
+                row = (run.sid, req.request_id, req.user_id, req.task_id, plan.mode,
+                       run.run_status, len(run.events), run.model_retries, run.failure_code)
+                writer.writerow((*row, plan.repeat_id) if repeated else row)
         _write_jsonl(private / "review.jsonl", (
             {"sid": run.sid, "final_answer": run.final_answer, "answer_grade": "pending",
              "preference_review": "pending"}

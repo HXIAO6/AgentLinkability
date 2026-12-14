@@ -6,7 +6,7 @@ import sys
 
 from .checkpoint import CheckpointError, open_checkpoint, run_checkpointed_batch
 from .export import AuditError, audit_run, write_batch
-from .inputs import DATA_DIR, InputError, load_inputs
+from .inputs import DATA_DIR, TASKS, InputError, load_inputs
 from .offline import ScriptedOfficeProvider
 from .planner import MODES, plan_one
 from .providers import ConfigError, LiveSettings, OpenAICompatibleProvider, Provider
@@ -26,6 +26,8 @@ def _options() -> argparse.ArgumentParser:
     run.add_argument("--mode", choices=MODES, required=True)
     batch = commands.add_parser("batch", help="按种子打乱并运行全部 24 个会话")
     batch.add_argument("--seed", type=int, help="新批次默认使用 42")
+    batch.add_argument("--task", choices=TASKS, help="只运行指定任务")
+    batch.add_argument("--repeats", type=int, help="每个请求和模式的重复次数，默认 1")
     batch.add_argument("--resume", metavar="BATCH_ID", help="从私有检查点续跑同一批次")
     for command in (run, batch):
         command.add_argument("--backend", choices=("offline", "live"), help="新运行默认使用 offline")
@@ -46,6 +48,10 @@ def _batch(args, inputs, fixture, environment):
     output = args.output_root.resolve()
     backend = args.backend or "offline"
     seed = 42 if args.seed is None else args.seed
+    task = args.task
+    repeats = 1 if args.repeats is None else args.repeats
+    if repeats < 1:
+        raise InputError("重复次数必须为正整数")
     provider = _provider(backend) if args.resume is None else None
     with open_checkpoint(output, args.resume) as checkpoint:
         if args.resume is not None:
@@ -54,9 +60,14 @@ def _batch(args, inputs, fixture, environment):
                 or (args.seed is not None and args.seed != frozen["seed"])):
                 raise CheckpointError("续跑配置与原批次不一致（后端或种子）")
             backend, seed = frozen["backend"], frozen["seed"]
+            # 旧批次没有选择字段，仍按全任务、一次重复读取。
+            task, repeats = frozen.get("task"), frozen.get("repeats", 1)
+            if ((args.task is not None and args.task != task)
+                or (args.repeats is not None and args.repeats != repeats)):
+                raise CheckpointError("续跑配置与原批次不一致（任务或重复次数）")
             provider = _provider(backend)
         target, counts = run_checkpointed_batch(checkpoint, output, backend, seed, inputs,
-                                                fixture, environment, provider)
+                                                fixture, environment, provider, task=task, repeats=repeats)
     return target, counts, backend
 
 

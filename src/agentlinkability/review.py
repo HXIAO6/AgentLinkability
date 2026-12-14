@@ -34,7 +34,7 @@ def summarize(
         ]
         lines.append("| " + " | ".join(map(str, [mode, *values])) + " |")
     lines.extend(["", "评分初始为 pending。完成表示返回了最终答复，评分以评测卡片为准。"])
-    if len(rows) != 24:
+    if len(rows) != 24 or any(plan.repeat_id is not None for plan, _ in rows):
         return "\n".join(lines) + "\n"
 
     by_condition = {(plan.mode, plan.request.request_id): (plan.request, run.sid) for plan, run in rows}
