@@ -46,6 +46,7 @@ class StudyInputs:
     profiles: dict[str, str]
     requests: dict[str, StudyRequest]
     hashes: dict[str, str]
+    tasks: tuple[str, ...] = TASKS
 
 
 def _read_table(raw: bytes, name: str) -> dict[str, dict[str, str]]:

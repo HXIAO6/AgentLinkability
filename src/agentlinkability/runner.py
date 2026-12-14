@@ -6,7 +6,7 @@ from uuid import uuid4
 from .jsonio import encode
 from .planner import PlannedRun
 from .providers import Decision, ModelError, Provider
-from .registry import TOOL_NAMES, UNKNOWN, ToolRegistry, tool_definitions
+from .registry import SPECS, UNKNOWN, ToolRegistry, tool_definitions
 
 MAX_CALLS = 10
 MAX_DECISIONS = 11
@@ -57,7 +57,9 @@ def run_session(
     # 续跑复用已写入检查点的随机 sid，单跑在这里分配。
     result = RunResult(sid if sid is not None else uuid4().hex)
     messages = plan.messages()
-    definitions = tool_definitions()
+    # 每个环境只对模型开放本环境的工具。
+    specs = getattr(registry, "specs", SPECS)
+    definitions = tool_definitions(specs)
     for _ in range(MAX_DECISIONS):
         try:
             decision = _decide(provider, messages, definitions, result)
@@ -96,7 +98,7 @@ def run_session(
         remaining = MAX_CALLS - len(result.events)
         replies = []
         for call in decision.calls[:remaining]:
-            public_name = call.name if call.name in TOOL_NAMES else UNKNOWN
+            public_name = call.name if call.name in specs else UNKNOWN
             try:
                 response = registry.execute(call.name, call.arguments)
                 content = encode(response)

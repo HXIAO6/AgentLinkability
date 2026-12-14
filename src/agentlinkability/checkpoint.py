@@ -13,9 +13,8 @@ from .inputs import StudyInputs
 from .jsonio import decode, encode
 from .planner import PlannedRun, plan_batch
 from .providers import Provider
-from .registry import ToolRegistry
 from .runner import Event, RunResult, run_session
-from .tools import OfficeTools
+from .environments import make_registry
 
 SCHEMA_VERSION = 1
 RESULT_FIELDS = {field.name for field in fields(RunResult)}
@@ -198,7 +197,7 @@ def run_checkpointed_batch(
     for position, item in enumerate(plan):
         sid, result = saved[position] if position < len(saved) else (checkpoint.reserve(position), None)
         if result is None:
-            result = run_session(item, provider, ToolRegistry(OfficeTools(fixture)), sid=sid)
+            result = run_session(item, provider, make_registry(environment, fixture), sid=sid)
             checkpoint.commit(position, result)
         rows.append((item, result))
     return write_batch(output_root, backend, seed, inputs, fixture, environment, provider,

@@ -72,3 +72,25 @@ class ScriptedOfficeProvider:
                 f'此前风险是{risk["before"]}。现在{completed["after"]}，{risk["after"]}。'
             )
         raise ModelError("PROTOCOL_ERROR")
+
+
+
+class ScriptedComplexProvider:
+    """只用假回复覆盖复杂环境，真实运行从不使用这个脚本。"""
+
+    def provenance(self):
+        return {"model": "scripted-complex-v1", "parameters": {}}
+
+    def decide(self, messages, tools):
+        if len(messages) > 2:
+            return Decision(content="离线测试：查询已完成。")
+        text = messages[-1]["content"]
+        if "耳机" in text:
+            name, args = "product_search", {"max_price": 400}
+        elif "杭州" in text:
+            name, args = "transport_search", {"from_city": "南京", "to_city": "杭州"}
+        elif "论文" in text:
+            name, args = "paper_search", {"keyword": "隐私泄露", "year_from": 2024}
+        else:
+            name, args = "service_search", {"members": 5, "max_monthly": 200}
+        return Decision(calls=(ToolCall("offline", name, encode(args)),), finish_reason="tool_calls")

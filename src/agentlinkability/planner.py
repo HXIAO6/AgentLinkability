@@ -3,7 +3,8 @@
 from dataclasses import dataclass, replace
 from random import Random
 
-from .inputs import TASKS, InputError, StudyInputs, StudyRequest
+from .environments import COMPLEX_PROMPT, COMPLEX_PROMPT_VERSION, COMPLEX_TASKS, VERSION
+from .inputs import InputError, StudyInputs, StudyRequest
 
 MODES = ("M0", "M1")
 PROMPT_VERSION = "office-prompt-v1"
@@ -31,11 +32,16 @@ class PlannedRun:
         ]
 
 
+def prompt_config(environment: str) -> tuple[str, str]:
+    return (COMPLEX_PROMPT_VERSION, COMPLEX_PROMPT) if environment == VERSION else (PROMPT_VERSION, SYSTEM_PROMPT)
+
+
 def plan_one(inputs: StudyInputs, request_id: str, mode: str) -> PlannedRun:
     if request_id not in inputs.requests or mode not in MODES:
         raise InputError("单次运行需要有效的请求编号与模式")
     request = inputs.requests[request_id]
-    prompt = SYSTEM_PROMPT
+    # 环境共用同一提示，只有 M1 追加原来已冻结的共享画像。
+    prompt = COMPLEX_PROMPT if request.task_id in COMPLEX_TASKS else SYSTEM_PROMPT
     if mode == "M1":
         prompt += "\n用户偏好：" + inputs.profiles[request.profile_id]
     return PlannedRun(request, mode, prompt)
@@ -43,7 +49,7 @@ def plan_one(inputs: StudyInputs, request_id: str, mode: str) -> PlannedRun:
 
 def batch_conditions(inputs: StudyInputs, task: str | None, repeats: int):
     """按固定顺序列出完整设计，供排程和审计共用。"""
-    if (task is not None and task not in TASKS) or type(repeats) is not int or repeats < 1:
+    if (task is not None and task not in inputs.tasks) or type(repeats) is not int or repeats < 1:
         raise InputError("任务编号非法或重复次数不是正整数")
     numbers = range(1, repeats + 1) if task is not None or repeats != 1 else (None,)
     return (

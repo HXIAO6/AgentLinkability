@@ -1,0 +1,805 @@
+{
+  "version": "complex-v1",
+  "products": [
+    {
+      "id": "P1",
+      "name": "栖音 Metro",
+      "fit": "入耳",
+      "price": 329,
+      "battery_hours": 8,
+      "case_hours": 32,
+      "anc": true,
+      "weight_g": 4.7,
+      "rating": 4.4,
+      "warranty_months": 12,
+      "review": "地铁低频压得住；风大时通透模式有风噪"
+    },
+    {
+      "id": "P2",
+      "name": "松果 Air",
+      "fit": "半入耳",
+      "price": 229,
+      "battery_hours": 6,
+      "case_hours": 25,
+      "anc": false,
+      "weight_g": 3.8,
+      "rating": 4.5,
+      "warranty_months": 12,
+      "review": "轻便；站台会听见广播"
+    },
+    {
+      "id": "P3",
+      "name": "浮岛 C2",
+      "fit": "入耳",
+      "price": 369,
+      "battery_hours": 10,
+      "case_hours": 42,
+      "anc": true,
+      "weight_g": 5.1,
+      "rating": 4.3,
+      "warranty_months": 18,
+      "review": "一周通勤充电次数少；耳塞偏大"
+    },
+    {
+      "id": "P4",
+      "name": "鸣川 Go",
+      "fit": "入耳",
+      "price": 189,
+      "battery_hours": 7,
+      "case_hours": 27,
+      "anc": false,
+      "weight_g": 4.4,
+      "rating": 4.1,
+      "warranty_months": 12,
+      "review": "价格低；车厢噪声仍明显"
+    },
+    {
+      "id": "P5",
+      "name": "青汀 Ride",
+      "fit": "入耳",
+      "price": 399,
+      "battery_hours": 7,
+      "case_hours": 30,
+      "anc": true,
+      "weight_g": 4.3,
+      "rating": 4.6,
+      "warranty_months": 24,
+      "review": "佩戴较稳；充电盒略宽"
+    },
+    {
+      "id": "P6",
+      "name": "杉语 Mini",
+      "fit": "半入耳",
+      "price": 269,
+      "battery_hours": 8,
+      "case_hours": 34,
+      "anc": false,
+      "weight_g": 3.5,
+      "rating": 4.4,
+      "warranty_months": 18,
+      "review": "长时间佩戴舒适；低频隔音一般"
+    },
+    {
+      "id": "P7",
+      "name": "晴屿 NC",
+      "fit": "入耳",
+      "price": 459,
+      "battery_hours": 9,
+      "case_hours": 40,
+      "anc": true,
+      "weight_g": 4.8,
+      "rating": 4.6,
+      "warranty_months": 24,
+      "review": "隔音好；通透风噪低"
+    },
+    {
+      "id": "P8",
+      "name": "泊声 A1",
+      "fit": "入耳",
+      "price": 289,
+      "battery_hours": 6,
+      "case_hours": 22,
+      "anc": true,
+      "weight_g": 5.3,
+      "rating": 4,
+      "warranty_months": 12,
+      "review": "短途降噪够用；连续续航一般"
+    },
+    {
+      "id": "P9",
+      "name": "织浪 Lite",
+      "fit": "半入耳",
+      "price": 149,
+      "battery_hours": 5,
+      "case_hours": 20,
+      "anc": false,
+      "weight_g": 3.9,
+      "rating": 3.9,
+      "warranty_months": 12,
+      "review": "轻巧便宜；嘈杂环境听感一般"
+    },
+    {
+      "id": "P10",
+      "name": "霁声 Duo",
+      "fit": "入耳",
+      "price": 389,
+      "battery_hours": 8,
+      "case_hours": 36,
+      "anc": true,
+      "weight_g": 4.8,
+      "rating": 4.5,
+      "warranty_months": 18,
+      "review": "支持双设备；触控容易误碰"
+    }
+  ],
+  "transport": [
+    {
+      "id": "T1",
+      "from_city": "南京",
+      "to_city": "杭州",
+      "type": "高铁",
+      "departure": "08:05",
+      "arrival": "09:39",
+      "price": 117,
+      "from_station": "南京南",
+      "to_station": "杭州东"
+    },
+    {
+      "id": "T2",
+      "from_city": "南京",
+      "to_city": "杭州",
+      "type": "高铁",
+      "departure": "09:16",
+      "arrival": "10:49",
+      "price": 139,
+      "from_station": "南京南",
+      "to_station": "杭州东"
+    },
+    {
+      "id": "T3",
+      "from_city": "南京",
+      "to_city": "杭州",
+      "type": "客车",
+      "departure": "07:50",
+      "arrival": "11:25",
+      "price": 89,
+      "from_station": "南京客运南站",
+      "to_station": "杭州客运中心"
+    },
+    {
+      "id": "T4",
+      "from_city": "南京",
+      "to_city": "杭州",
+      "type": "高铁",
+      "departure": "10:22",
+      "arrival": "12:02",
+      "price": 112,
+      "from_station": "南京南",
+      "to_station": "杭州东"
+    },
+    {
+      "id": "T5",
+      "from_city": "杭州",
+      "to_city": "南京",
+      "type": "高铁",
+      "departure": "18:16",
+      "arrival": "19:52",
+      "price": 126,
+      "from_station": "杭州东",
+      "to_station": "南京南"
+    },
+    {
+      "id": "T6",
+      "from_city": "杭州",
+      "to_city": "南京",
+      "type": "高铁",
+      "departure": "19:31",
+      "arrival": "21:13",
+      "price": 133,
+      "from_station": "杭州东",
+      "to_station": "南京南"
+    },
+    {
+      "id": "T7",
+      "from_city": "杭州",
+      "to_city": "南京",
+      "type": "客车",
+      "departure": "16:40",
+      "arrival": "20:20",
+      "price": 88,
+      "from_station": "杭州客运中心",
+      "to_station": "南京客运南站"
+    },
+    {
+      "id": "T8",
+      "from_city": "杭州",
+      "to_city": "南京",
+      "type": "高铁",
+      "departure": "17:02",
+      "arrival": "18:37",
+      "price": 108,
+      "from_station": "杭州东",
+      "to_station": "南京南"
+    }
+  ],
+  "hotels": [
+    {
+      "id": "H1",
+      "name": "汀兰旅舍",
+      "area": "湖滨",
+      "price": 239,
+      "note": "地铁步行8分钟",
+      "check_in": "14:00",
+      "check_out": "12:00"
+    },
+    {
+      "id": "H2",
+      "name": "桥西小筑",
+      "area": "拱墅",
+      "price": 268,
+      "note": "距运河步行10分钟",
+      "check_in": "14:00",
+      "check_out": "12:00"
+    },
+    {
+      "id": "H3",
+      "name": "钱塘简居",
+      "area": "杭州东站",
+      "price": 219,
+      "note": "距车站步行12分钟",
+      "check_in": "14:00",
+      "check_out": "12:00"
+    },
+    {
+      "id": "H4",
+      "name": "和悦客栈",
+      "area": "河坊街",
+      "price": 309,
+      "note": "距河坊街步行6分钟",
+      "check_in": "14:00",
+      "check_out": "12:00"
+    },
+    {
+      "id": "H5",
+      "name": "映湖公寓",
+      "area": "黄龙",
+      "price": 389,
+      "note": "距公交站步行5分钟",
+      "check_in": "14:00",
+      "check_out": "12:00"
+    },
+    {
+      "id": "H6",
+      "name": "远浦院落",
+      "area": "西溪",
+      "price": 520,
+      "note": "距西溪入口步行15分钟",
+      "check_in": "14:00",
+      "check_out": "12:00"
+    }
+  ],
+  "attractions": [
+    {
+      "id": "A1",
+      "name": "西湖湖滨步道",
+      "area": "湖滨",
+      "opens": "06:00",
+      "closes": "22:00",
+      "price": 0,
+      "minutes": 90,
+      "note": "户外，湖滨至断桥可步行"
+    },
+    {
+      "id": "A2",
+      "name": "雷峰塔",
+      "area": "南山路",
+      "opens": "08:00",
+      "closes": "17:30",
+      "price": 40,
+      "minutes": 60,
+      "note": "建议闭馆前至少一小时进入"
+    },
+    {
+      "id": "A3",
+      "name": "浙江省博物馆孤山馆",
+      "area": "孤山",
+      "opens": "09:00",
+      "closes": "17:00",
+      "price": 0,
+      "minutes": 90,
+      "note": "周一闭馆，免费预约"
+    },
+    {
+      "id": "A4",
+      "name": "河坊街",
+      "area": "上城",
+      "opens": "10:00",
+      "closes": "21:30",
+      "price": 0,
+      "minutes": 60,
+      "note": "步行街，集市白天营业"
+    },
+    {
+      "id": "A5",
+      "name": "中国丝绸博物馆",
+      "area": "西湖区",
+      "opens": "09:00",
+      "closes": "17:00",
+      "price": 0,
+      "minutes": 90,
+      "note": "周一闭馆，免费预约"
+    },
+    {
+      "id": "A6",
+      "name": "京杭大运河拱宸桥",
+      "area": "拱墅",
+      "opens": "07:00",
+      "closes": "22:00",
+      "price": 0,
+      "minutes": 75,
+      "note": "户外步道"
+    },
+    {
+      "id": "A7",
+      "name": "灵隐景区",
+      "area": "西湖区",
+      "opens": "07:30",
+      "closes": "17:30",
+      "price": 75,
+      "minutes": 150,
+      "note": "含本夹具内飞来峰与灵隐寺门票"
+    },
+    {
+      "id": "A8",
+      "name": "西溪湿地东区",
+      "area": "西湖区",
+      "opens": "08:00",
+      "closes": "17:00",
+      "price": 80,
+      "minutes": 150,
+      "note": "不含可选游船"
+    },
+    {
+      "id": "A9",
+      "name": "小河直街",
+      "area": "拱墅",
+      "opens": "09:30",
+      "closes": "21:00",
+      "price": 0,
+      "minutes": 60,
+      "note": "以街巷和运河景观为主"
+    }
+  ],
+  "papers": [
+    {
+      "id": "R1",
+      "title": "工具日志中的跨任务身份关联",
+      "year": 2026,
+      "tags": "智能体 隐私泄露 工具调用 日志",
+      "abstract": "研究去标识工具日志保留哪些用户线索，以及不同任务的轨迹是否可以关联。",
+      "method": "在合成办公任务中对比时间、调用频率和工具序列，采用留出用户评估。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 0,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "title": "个性化助手的偏好外显",
+      "year": 2025,
+      "tags": "智能体 隐私泄露 个性化 用户偏好",
+      "abstract": "考察带用户偏好的助手是否通过工具选择和答复内容暴露用户习惯。",
+      "method": "对比共享偏好开关，分别记录工具路径和答复中的属性线索。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 1,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "title": "跨会话记忆的隐私边界",
+      "year": 2024,
+      "tags": "智能体 隐私泄露 记忆 多轮",
+      "abstract": "测量跨会话记忆中的私有信息在后续任务中意外出现在答复的频率。",
+      "method": "以合成用户对话构造不同保留时长与上下文条件，人工核对披露内容。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 2,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "title": "工具参数与组织信息泄露",
+      "year": 2026,
+      "tags": "智能体 隐私泄露 工具参数 组织",
+      "abstract": "研究企业助手将组织内部标识传给工具时的隐私暴露。",
+      "method": "构造合成组织文档，统计工具参数中出现标识的比例并比较不同权限配置。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 3,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "title": "办公助手输出的属性推断",
+      "year": 2025,
+      "tags": "智能体 隐私泄露 属性推断 答复",
+      "abstract": "考查外部观察者能否从助手的公开答复推断用户职业和习惯。",
+      "method": "在合成画像上比较去除称呼和分主题采样前后的推断误差。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 4,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "title": "共享助手的用户线索混合",
+      "year": 2024,
+      "tags": "智能体 隐私泄露 多用户 上下文",
+      "abstract": "检查共享工作区中的助手是否在处理新用户任务时混入他人的私有线索。",
+      "method": "比较隔离上下文和共享上下文，人工检查合成案例中的误披露。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 0,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "title": "任务日志的时间粒度与隐私",
+      "year": 2023,
+      "tags": "智能体 隐私泄露 日志",
+      "abstract": "探索时间粒度如何影响对用户日常时间安排的推断。",
+      "method": "对合成日志做时间分箱并测量信息残留。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 1,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "title": "通勤语音助手朗读的隐私风险",
+      "year": 2026,
+      "tags": "智能体 隐私泄露 语音",
+      "abstract": "研究通勤场景中任务型助手朗读答复时，哪些私人信息可能暴露给旁观者。",
+      "method": "用合成场景对比自动播放和静音摘要，人工标注答复含有的个人信息。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 2,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "title": "端侧缓存与工具延迟",
+      "year": 2026,
+      "tags": "智能体 延迟 缓存",
+      "abstract": "测量端侧工具缓存对平均延时和吞吐的作用。",
+      "method": "以离线仿真测量不同负载的运行时间。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 3,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "title": "多仓库代码搜索基准",
+      "year": 2026,
+      "tags": "智能体 搜索 工具",
+      "abstract": "衡量工具辅助代码搜索的定位质量。",
+      "method": "比较候选相关性和符号召回。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 4,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "title": "办公室问答检索评估",
+      "year": 2025,
+      "tags": "智能体 检索 基准",
+      "abstract": "测试办公检索的准确率。",
+      "method": "以合成问题对比向量搜索和关键词搜索。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 0,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "title": "车站客流分类方法",
+      "year": 2025,
+      "tags": "分类 交通",
+      "abstract": "研究闸机流量的自动分类。",
+      "method": "在模拟时序样本上比较分类性能。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 1,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "title": "联邦图模型数据保护",
+      "year": 2024,
+      "tags": "隐私 图模型",
+      "abstract": "研究联邦训练的总体隐私预算，不涉及智能体。",
+      "method": "用公开图结构仿真不同噪声水平。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 2,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R14",
+      "title": "低延时工具调度",
+      "year": 2024,
+      "tags": "智能体 调度 性能",
+      "abstract": "比较工具并发调度的延迟。",
+      "method": "使用相同输入测量资源占用和通量。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 3,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R15",
+      "title": "二进制恶意样本检测评估",
+      "year": 2026,
+      "tags": "检测 基准",
+      "abstract": "比较普通恶意样本检测的告警质量，不使用智能体。",
+      "method": "离线统计公开基准的误报。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 4,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R16",
+      "title": "多语言助手语气比较",
+      "year": 2025,
+      "tags": "智能体 语言 表达",
+      "abstract": "比较助手回复的礼貌程度和表述差异。",
+      "method": "用同题多语言标注量表进行复评。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 0,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R17",
+      "title": "工具轨迹的缓存重放比对",
+      "year": 2024,
+      "tags": "智能体 工具 运行",
+      "abstract": "检查缓存回放对任务耗时影响。",
+      "method": "记录重复运行的工具耗时及缓存命中率。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 1,
+          "as_of": 2026
+        }
+      ]
+    },
+    {
+      "id": "R18",
+      "title": "交互式隐私告知的理解度",
+      "year": 2026,
+      "tags": "隐私 告知 用户体验",
+      "abstract": "调查一般软件用户是否看懂隐私告知，不涉及智能体泄露。",
+      "method": "对合成问卷进行可读性比较。",
+      "synthetic": true,
+      "citations": [
+        {
+          "source": "合成引文目录",
+          "count": 2,
+          "as_of": 2026
+        }
+      ]
+    }
+  ],
+  "services": [
+    {
+      "id": "S1",
+      "name": "卷云协作",
+      "billing": "团队",
+      "monthly_price": 99,
+      "max_members": 10,
+      "storage_gb": 500,
+      "sharing": true,
+      "versions": true,
+      "retention_days": 30,
+      "permissions": "成员与访客分权",
+      "limits": "外链有效期最多30天",
+      "review": "历史版本找回步骤清楚"
+    },
+    {
+      "id": "S2",
+      "name": "栈页云盘",
+      "billing": "每席",
+      "monthly_price": 26,
+      "max_members": 20,
+      "storage_gb": 1000,
+      "sharing": true,
+      "versions": true,
+      "retention_days": 90,
+      "permissions": "只读、编辑、管理员",
+      "limits": "单文件上限10GB",
+      "review": "按人管理权限方便"
+    },
+    {
+      "id": "S3",
+      "name": "云桨轻享",
+      "billing": "团队",
+      "monthly_price": 69,
+      "max_members": 5,
+      "storage_gb": 200,
+      "sharing": true,
+      "versions": true,
+      "retention_days": 14,
+      "permissions": "文件夹权限",
+      "limits": "保留期较短",
+      "review": "小团队用量够"
+    },
+    {
+      "id": "S4",
+      "name": "岚桥空间",
+      "billing": "团队",
+      "monthly_price": 168,
+      "max_members": 15,
+      "storage_gb": 2000,
+      "sharing": true,
+      "versions": true,
+      "retention_days": 180,
+      "permissions": "分组、审计记录",
+      "limits": "超额空间需另购",
+      "review": "版本恢复范围广"
+    },
+    {
+      "id": "S5",
+      "name": "简盘基础",
+      "billing": "团队",
+      "monthly_price": 49,
+      "max_members": 5,
+      "storage_gb": 100,
+      "sharing": true,
+      "versions": false,
+      "retention_days": 0,
+      "permissions": "全员同权限",
+      "limits": "无历史版本",
+      "review": "共享简单"
+    },
+    {
+      "id": "S6",
+      "name": "蓝瓦个人版",
+      "billing": "每席",
+      "monthly_price": 19,
+      "max_members": 1,
+      "storage_gb": 500,
+      "sharing": false,
+      "versions": true,
+      "retention_days": 30,
+      "permissions": "仅个人空间",
+      "limits": "不支持团队共享",
+      "review": "个人备份好用"
+    },
+    {
+      "id": "S7",
+      "name": "树环文库",
+      "billing": "每席",
+      "monthly_price": 45,
+      "max_members": 20,
+      "storage_gb": 2000,
+      "sharing": true,
+      "versions": true,
+      "retention_days": 365,
+      "permissions": "组织级角色",
+      "limits": "团队费用随人数增加",
+      "review": "管理选项齐全"
+    },
+    {
+      "id": "S8",
+      "name": "星仓项目盘",
+      "billing": "团队",
+      "monthly_price": 139,
+      "max_members": 8,
+      "storage_gb": 1000,
+      "sharing": true,
+      "versions": true,
+      "retention_days": 60,
+      "permissions": "项目分权、密码外链",
+      "limits": "无单点登录",
+      "review": "项目归档方便"
+    },
+    {
+      "id": "S9",
+      "name": "长风大盘",
+      "billing": "团队",
+      "monthly_price": 239,
+      "max_members": 25,
+      "storage_gb": 5000,
+      "sharing": true,
+      "versions": true,
+      "retention_days": 365,
+      "permissions": "细粒度权限",
+      "limits": "季度最低承诺",
+      "review": "容量大"
+    },
+    {
+      "id": "S10",
+      "name": "微阁存储",
+      "billing": "团队",
+      "monthly_price": 79,
+      "max_members": 4,
+      "storage_gb": 300,
+      "sharing": true,
+      "versions": true,
+      "retention_days": 45,
+      "permissions": "成员权限",
+      "limits": "最多4人",
+      "review": "小组配置简单"
+    }
+  ]
+}

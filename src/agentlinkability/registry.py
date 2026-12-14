@@ -3,7 +3,7 @@
 from copy import deepcopy
 
 from .jsonio import decode
-from .tools import InvalidArgument, KINDS, NotFound, OfficeTools, PEOPLE, STATUSES
+from .tools import InvalidArgument, KINDS, NotFound, PEOPLE, STATUSES
 
 UNKNOWN = "UNKNOWN"
 
@@ -69,7 +69,7 @@ SPECS = {
 TOOL_NAMES = tuple(SPECS)
 
 
-def tool_definitions() -> list[dict]:
+def tool_definitions(specs: dict = SPECS) -> list[dict]:
     # 每次复制，让外部适配器无法通过修改工具定义影响下一次会话。
     definitions = [
         {"type": "function", "function": {
@@ -78,16 +78,18 @@ def tool_definitions() -> list[dict]:
             "parameters": {"type": "object", "properties": props,
                            "required": list(required), "additionalProperties": False},
         }}
-        for name, (description, props, required) in SPECS.items()
+        for name, (description, props, required) in specs.items()
     ]
     return deepcopy(definitions)
 
 
 def _valid(value, schema: dict) -> bool:
-    """校验八个工具实际使用的三种类型，布尔值不算整数。"""
+    """校验工具实际使用的字段类型，布尔值不算整数。"""
     kind = schema["type"]
     if kind == "string":
         return isinstance(value, str) and ("enum" not in schema or value in schema["enum"])
+    if kind == "boolean":
+        return type(value) is bool
     if kind == "integer":
         return type(value) is int and value >= schema["minimum"]
     return (
@@ -99,14 +101,15 @@ def _valid(value, schema: dict) -> bool:
 
 
 class ToolRegistry:
-    def __init__(self, office: OfficeTools):
+    def __init__(self, office, specs: dict = SPECS):
         self._office = office
+        self.specs = specs
 
     def execute(self, name: str, argument_text: str) -> dict:
         # 白名单在参数解析前生效。返回固定错误码，不回显参数或异常。
-        if name not in SPECS:
+        if name not in self.specs:
             return {"status": "error", "code": "UNKNOWN_TOOL"}
-        _, props, required = SPECS[name]
+        _, props, required = self.specs[name]
         try:
             args = decode(argument_text)
             if (

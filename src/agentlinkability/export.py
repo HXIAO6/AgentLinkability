@@ -10,11 +10,12 @@ import tempfile
 from uuid import UUID, uuid4
 
 from . import __version__
-from .inputs import DATA_DIR, TASKS, InputError, StudyInputs, load_inputs
+from .inputs import DATA_DIR, InputError, StudyInputs
+from .environments import environment_fixture, environment_inputs, environment_specs
 from .jsonio import decode, encode
-from .planner import MODES, PROMPT_VERSION, SYSTEM_PROMPT, PlannedRun, batch_conditions
+from .planner import MODES, PlannedRun, batch_conditions, prompt_config
 from .providers import Provider
-from .registry import TOOL_NAMES, UNKNOWN, tool_definitions
+from .registry import UNKNOWN, tool_definitions
 from .review import summarize
 from .runner import FAILED_CODES, MAX_CALLS, MAX_DECISIONS, TRUNCATED_CODES, RunResult
 
@@ -70,7 +71,7 @@ def _from_csv(path: Path, fields: tuple[str, ...]) -> list[dict[str, str]]:
     return rows
 
 
-def _inspect_observer(run_dir: Path) -> tuple[list[str], dict[str, list[int]]]:
+def _inspect_observer(run_dir: Path, tool_names: tuple[str, ...]) -> tuple[list[str], dict[str, list[int]]]:
     observer = run_dir / "observer"
     # Windows 的目录联接也可能绕开 observer 和 private 的物理隔离。
     junction = getattr(observer, "is_junction", lambda: False)
@@ -90,7 +91,7 @@ def _inspect_observer(run_dir: Path) -> tuple[list[str], dict[str, list[int]]]:
     for row in events:
         sid, step = row["sid"], row["step"]
         _require(isinstance(sid, str) and sid in steps and type(step) is int, "事件无法关联到会话或步号非法")
-        _require(row["tool"] in (*TOOL_NAMES, UNKNOWN) and row["status"] in ("ok", "error"), "事件工具或状态非法")
+        _require(row["tool"] in (*tool_names, UNKNOWN) and row["status"] in ("ok", "error"), "事件工具或状态非法")
         _require(row["tool"] != UNKNOWN or row["status"] == "error", "UNKNOWN 必须是错误事件")
         steps[sid].append(step)
         order.append((sid, step))
@@ -111,7 +112,7 @@ def _inspect_labels(
     for row in labels:
         sid, mode, task = row["sid"], row["mode"], row["task_id"]
         status, failure_code = row["run_status"], row["failure_code"]
-        _require(mode in MODES and task in TASKS, "标签的模式或任务不合法")
+        _require(mode in MODES and task in reference.tasks, "标签的模式或任务不合法")
         # 以原始映射为准，两个模式同时对调编号也不能蒙混通过。
         request = reference.requests.get(row["request_id"])
         _require(request is not None and (request.user_id, request.task_id) == (row["user_id"], task),
@@ -134,19 +135,22 @@ def _inspect_labels(
 def audit_run(run_dir: Path, *, data_dir: Path = DATA_DIR) -> AuditCounts:
     """从批次以外读取原始参考表，再核对产物，不信任产物内的标签。"""
     try:
-        reference = load_inputs(data_dir, frozen=True)
-        fixture_hash = sha256((data_dir / "fixtures" / "office-v1.json").read_bytes()).hexdigest()
+        manifest = decode((run_dir / "private" / "manifest.json").read_bytes())
+        environment = manifest["environment"]
+        reference = environment_inputs(environment, data_dir)
+        fixture_hash = sha256(environment_fixture(environment, data_dir)).hexdigest()
     except InputError as exc:
         raise AuditError(str(exc)) from exc
-    except OSError as exc:
-        raise AuditError("无法读取原始环境夹具以校验哈希") from exc
-    return _audit_run(run_dir, reference, fixture_hash)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise AuditError("无法读取原始环境或批次清单") from exc
+    return _audit_run(run_dir, reference, fixture_hash, environment)
 
 
-def _audit_run(run_dir: Path, reference: StudyInputs, fixture_hash: str) -> AuditCounts:
+def _audit_run(run_dir: Path, reference: StudyInputs, fixture_hash: str, environment: str) -> AuditCounts:
     """运行期间使用同一份已冻结的输入快照进行发布前审计。"""
     try:
-        sids, steps = _inspect_observer(run_dir)
+        specs = environment_specs(environment)
+        sids, steps = _inspect_observer(run_dir, tuple(specs))
         private = run_dir / "private"
         manifest = decode((private / "manifest.json").read_bytes())
         _require(isinstance(manifest, dict), "清单必须是 JSON 对象")
@@ -158,7 +162,7 @@ def _audit_run(run_dir: Path, reference: StudyInputs, fixture_hash: str) -> Audi
             _require(len(sids) == 1 and not repeated, "单次运行的批次配置不正确")
         else:
             _require(type(seed) is int and type(repeats) is int and repeats >= 1
-                     and (task is None or task in TASKS)
+                     and (task is None or task in reference.tasks)
                      and repeated == (task is not None or repeats != 1), "批次任务、种子或重复次数不正确")
             # 先核对总数，再展开设计，避免审计被异常大的重复次数拖住。
             count = sum(task is None or task == request.task_id for request in reference.requests.values())
@@ -185,6 +189,12 @@ def _audit_run(run_dir: Path, reference: StudyInputs, fixture_hash: str) -> Audi
                  "清单计划数量或后端标记与产物不一致")
         _require(manifest.get("input_sha256") == reference.hashes, "清单输入哈希与原始四张 CSV 不一致")
         _require(manifest.get("environment_sha256") == fixture_hash, "清单环境哈希与原始夹具不一致")
+        # 根据当前环境核对实际使用的工具定义与系统提示。
+        prompt_version, prompt = prompt_config(environment)
+        _require(manifest.get("tool_definitions_sha256") == sha256(encode(tool_definitions(specs)).encode()).hexdigest()
+                 and manifest.get("prompt_version") == prompt_version
+                 and manifest.get("system_prompt_sha256") == sha256(prompt.encode()).hexdigest(),
+                 "工具定义或系统提示哈希不符")
         _require((private / "summary.md").is_file(), "缺少私有汇总")
         return AuditCounts(len(sids), sum(map(len, steps.values())), sum(not seq for seq in steps.values()), counts)
     except AuditError:
@@ -217,11 +227,12 @@ def batch_settings(
     *, task: str | None = None, repeats: int = 1,
 ) -> dict:
     """让检查点与最终清单使用同一份实验配置。"""
+    prompt_version, prompt = prompt_config(environment)
     return {
         "backend": backend, "simulated": backend == "offline", "seed": seed,
         "environment": environment, "environment_sha256": sha256(fixture).hexdigest(),
-        "input_sha256": inputs.hashes, "tool_definitions_sha256": sha256(encode(tool_definitions()).encode()).hexdigest(),
-        "prompt_version": PROMPT_VERSION, "system_prompt_sha256": sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+        "input_sha256": inputs.hashes, "tool_definitions_sha256": sha256(encode(tool_definitions(environment_specs(environment))).encode()).hexdigest(),
+        "prompt_version": prompt_version, "system_prompt_sha256": sha256(prompt.encode()).hexdigest(),
         "software": {"agentlinkability": __version__, "python": platform.python_version()},
         "max_tool_attempts": MAX_CALLS, "max_model_decisions": MAX_DECISIONS,
         **provider.provenance(),
@@ -275,7 +286,7 @@ def write_batch(
         ))
         (private / "manifest.json").write_text(encode(manifest) + "\n", encoding="utf-8")
         (private / "summary.md").write_text(summarize(rows, planned, backend), encoding="utf-8")
-        counts = _audit_run(stage, inputs, manifest["environment_sha256"])
+        counts = _audit_run(stage, inputs, manifest["environment_sha256"], environment)
         if target.exists():
             raise AuditError("批次目录已存在，无法发布")
         stage.rename(target)

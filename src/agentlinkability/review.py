@@ -34,10 +34,13 @@ def summarize(
         ]
         lines.append("| " + " | ".join(map(str, [mode, *values])) + " |")
     lines.extend(["", "评分初始为 pending。完成表示返回了最终答复，评分以评测卡片为准。"])
+    # 原办公实验的固定配对示例只适用于包含这些请求的批次。
     if len(rows) != 24 or any(plan.repeat_id is not None for plan, _ in rows):
         return "\n".join(lines) + "\n"
 
     by_condition = {(plan.mode, plan.request.request_id): (plan.request, run.sid) for plan, run in rows}
+    if not {left for _, left, _ in PAIR_EXAMPLES} <= {key for _, key in by_condition}:
+        return "\n".join(lines) + "\n"
     lines.extend(["", "## 同一模式内的私有配对", "",
                   "| 模式 | 关系 | 左请求 | 右请求 | 左 sid | 右 sid |",
                   "| --- | --- | --- | --- | --- | --- |"])
