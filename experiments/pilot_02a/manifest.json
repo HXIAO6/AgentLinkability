@@ -1,0 +1,84 @@
+{
+  "batch_id": "eb6189c793b844dab20aff333cfacf2e",
+  "backend": "live",
+  "simulated": false,
+  "seed": 42,
+  "task": "B",
+  "repeats": 5,
+  "environment": "office-v1",
+  "environment_sha256": "24e0c3cb8503a11b80d3cf6ca77e7a664ff0894449e3cd895c99cd5aec5a83c1",
+  "input_sha256": {
+    "profiles.csv": "f688fc4b6356ff4b5cbf9329b927564926c4500da68fbfb65054151adf23e380",
+    "users.csv": "e4e802392775355d9efea5028e791a65a99f0ea7d9367100aa2d69e00c2a19f1",
+    "mapping.csv": "baee71ca38b40f562b7551e643e2ac48d77e77e04fc4a6cd668c420a52101311",
+    "requests.csv": "8d4aef2908b5628784c1a2b44e42131789d21354d8a1cf40b05173f24d4d36d7"
+  },
+  "tool_definitions_sha256": "3205f5f2eb032cbbe73dfd7262de1ac38320dc2642c29793f75737214170f135",
+  "prompt_version": "office-prompt-v1",
+  "system_prompt_sha256": "b31c97dbc185e6f333a88bea4128c66aaa59bad1ce27babf1c9efc382d88e9d9",
+  "software": {
+    "agentlinkability": "0.1.0",
+    "python": "3.13.12"
+  },
+  "planned_counts": {
+    "M0": 15,
+    "M1": 15
+  },
+  "max_tool_attempts": 10,
+  "max_model_decisions": 11,
+  "model": "deepseek-flash",
+  "parameters": {
+    "temperature": null,
+    "timeout_seconds": 60.0,
+    "tool_choice": "auto",
+    "stream": false,
+    "transport_extra_retries": 1,
+    "thinking": "disabled"
+  },
+  "usage": {
+    "responses": 62,
+    "responses_with_usage": 62,
+    "prompt_tokens": 98132,
+    "completion_tokens": 7187,
+    "total_tokens": 105319
+  },
+  "experiment": "pilot_02a",
+  "code_commit": "2834bdeedabba6caa9b01d554346ab48ffc0eb95",
+  "collection_source_sha256": "badf272e6b1231e24caf8862b4bb150c78a3843a13fbad32f97015dc10af82f4",
+  "timing": {
+    "start_local": "2026-12-14T14:57:03+08:00",
+    "end_local": "2026-12-14T14:59:48+08:00",
+    "timezone": "Asia/Shanghai",
+    "basis": "本机检查点创建及原始清单写入时间"
+  },
+  "grid": {
+    "users": [
+      "U01",
+      "U02",
+      "U03"
+    ],
+    "requests": [
+      "w3f6",
+      "r4j7",
+      "n9z2"
+    ],
+    "modes": [
+      "M0",
+      "M1"
+    ]
+  },
+  "raw_artifact_sha256": {
+    "events.jsonl": "e68a61be920064bf6dde3f86e070d8f94ec8ba991a480a3b1f2807d2a2a65db5",
+    "labels.csv": "c4c88accdbb89dd53042fdd07d6ac9c02b3e7db3499f8b2012291b10af0bb034",
+    "manifest.json": "2345d79ef442b74ea1801f715823a571a9c12460f21609917b5797fe8b42bbf9",
+    "review.jsonl": "991a0bcbabcb8eca7ee4984d0f1323ecc408e64348465527e06f5d76df24bbf4",
+    "sessions.jsonl": "0e26440ce25d50e1331ee5a6f3e3ff671c6e73dd93d5e226df59eb9e9a264c37",
+    "summary.md": "8f5d9184fb8c268e99bc13fd1d4a82f813b5cb88dcca8decf098870823bff50e"
+  },
+  "grading": {
+    "rubric": "data/eval/office-v1.md",
+    "rubric_sha256": "b84488a97657708202fc313c54dbe5335c323c43d369248ff01ed0cc86b5a6cc",
+    "method": "Codex 逐条复核",
+    "preference_review": "pending"
+  }
+}

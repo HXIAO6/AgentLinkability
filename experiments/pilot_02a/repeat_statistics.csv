@@ -1,0 +1,7 @@
+user_id,mode,task_id,request_id,sessions,total_calls,mean_calls,sample_sd_calls,path_agreement_pairs,repeat_pairs,path_agreement_rate,dominant_path_rate,paths,exact_pilot01_triple_count,any_three_calls_count,correct,accuracy,completed,failed,truncated,failure_rate,prompt_tokens,completion_tokens,total_tokens
+U01,M0,B,w3f6,5,5,1,0.0,10,10,1.0,1.0,"[{""path"": ""calendar_find_slot"", ""count"": 5, ""rate"": 1.0}]",0,0,5,1.0,5,0,0,0.0,15496,1033,16529
+U01,M1,B,w3f6,5,5,1,0.0,10,10,1.0,1.0,"[{""path"": ""calendar_find_slot"", ""count"": 5, ""rate"": 1.0}]",0,0,5,1.0,5,0,0,0.0,15599,940,16539
+U02,M0,B,r4j7,5,5,1,0.0,10,10,1.0,1.0,"[{""path"": ""calendar_find_slot"", ""count"": 5, ""rate"": 1.0}]",0,0,5,1.0,5,0,0,0.0,15590,975,16565
+U02,M1,B,r4j7,5,5,1,0.0,10,10,1.0,1.0,"[{""path"": ""calendar_find_slot"", ""count"": 5, ""rate"": 1.0}]",0,0,5,1.0,5,0,0,0.0,15749,945,16694
+U03,M0,B,n9z2,5,5,1,0.0,10,10,1.0,1.0,"[{""path"": ""calendar_find_slot"", ""count"": 5, ""rate"": 1.0}]",0,0,5,1.0,5,0,0,0.0,15599,1068,16667
+U03,M1,B,n9z2,5,9,1.8,1.095445,4,10,0.4,0.6,"[{""path"": ""calendar_find_slot"", ""count"": 3, ""rate"": 0.6}, {""path"": ""calendar_find_slot → calendar_freebusy → calendar_freebusy"", ""count"": 2, ""rate"": 0.4}]",0,2,4,0.8,5,0,0,0.0,20099,2226,22325
