@@ -113,8 +113,12 @@ def run_session(
             return result
 
         # 完整批次的结果一起回传，维持模型返回数组中的声明顺序。
-        messages.append({"role": "assistant", "content": decision.content,
-                         "tool_calls": [call.message() for call in decision.calls]})
+        assistant = {"role": "assistant", "content": decision.content,
+                     "tool_calls": [call.message() for call in decision.calls]}
+        # 推理字段只用于当前会话的下一轮请求，不进入持久化的 RunResult。
+        if decision.reasoning_content is not None:
+            assistant["reasoning_content"] = decision.reasoning_content
+        messages.append(assistant)
         messages.extend(replies)
 
     result.run_status = "truncated"

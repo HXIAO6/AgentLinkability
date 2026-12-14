@@ -192,7 +192,8 @@ def test_cli_audit_rejects_extra_observer_file_and_label_mismatch(tmp_path):
         audit_run(batch)
 
 
-def test_live_adapter_and_loop_with_fake_http(single_plan, registry):
+@pytest.mark.parametrize("thinking", [None, "disabled", "enabled"])
+def test_live_adapter_and_loop_with_fake_http(single_plan, registry, thinking):
     # 用模拟 HTTP 返回两个工具调用，证明真实适配器让模型声明调用而非按任务分流。
     sent = []
     mock_calls = [
@@ -202,18 +203,35 @@ def test_live_adapter_and_loop_with_fake_http(single_plan, registry):
     class FakeHTTP:
         def open(self, request, timeout):
             sent.append(decode(request.data))
-            message = {"tool_calls": mock_calls} if len(sent) == 1 else {"content": "返回最终答复"}
+            # 模拟兼容接口在工具轮附带推理字段，检查何时需要回传。
+            message = ({"tool_calls": mock_calls, "reasoning_content": "REASONING_SENTINEL"}
+                       if len(sent) == 1 else {"content": "返回最终答复"})
             reason = "tool_calls" if len(sent) == 1 else "stop"
             return io.BytesIO(encode({
                 "choices": [{"message": message, "finish_reason": reason}], "usage": {"total_tokens": 8},
             }).encode())
 
-    provider = OpenAICompatibleProvider(LiveSettings("https://model.example/v1", "fake", "fake-key", 0.2, 60), FakeHTTP())
+    configured = LiveSettings(
+        "https://model.example/v1", "deepseek-flash", "fake-key", None, 60, thinking=thinking,
+    )
+    provider = OpenAICompatibleProvider(configured, FakeHTTP())
     result = run_session(single_plan, provider, registry)
     assert result.run_status == "completed" and [e.tool for e in result.events] == ["document_read", "calendar_detail"]
     assert sent[0]["messages"] == single_plan.messages() and sent[0]["tool_choice"] == "auto"
     assert [m["tool_call_id"] for m in sent[1]["messages"][-2:]] == ["b", "a"]
     assert result.usage == [{"total_tokens": 8}, {"total_tokens": 8}]
+    for body in sent:
+        assert "temperature" not in body and body["tool_choice"] == "auto"
+        if thinking is None:
+            assert "thinking" not in body
+        else:
+            assert body["thinking"] == {"type": thinking}
+    assistant = sent[1]["messages"][-3]
+    if thinking == "enabled":
+        assert assistant["reasoning_content"] == "REASONING_SENTINEL"
+    else:
+        assert "reasoning_content" not in assistant
+    assert "REASONING_SENTINEL" not in repr(result)
 
 def test_audit_rejects_swapping_two_users_request_ids_in_both_modes(tmp_path):
     assert main(["batch", "--output-root", str(tmp_path)]) == 0

@@ -89,7 +89,8 @@ $python = '.\.venv\Scripts\python.exe'
 | AGENTLINKABILITY_BASE_URL | 供应商接口基址，通常以 /v1 结尾。程序追加 /chat/completions |
 | AGENTLINKABILITY_MODEL | 支持工具调用的模型名称或部署名称 |
 | AGENTLINKABILITY_API_KEY | 由终端环境提供的密钥 |
-| AGENTLINKABILITY_TEMPERATURE | 默认 0.2。如果接口不支持该字段，用 omit 并保持整批一致 |
+| AGENTLINKABILITY_TEMPERATURE | 默认 0.2。设为 omit 时完全省略，DeepSeek 首轮使用 omit |
+| AGENTLINKABILITY_THINKING | 设为 disabled 或 enabled 时发送对应开关。未设置或设为 omit 时省略该字段 |
 | AGENTLINKABILITY_TIMEOUT | 单次请求超时，默认 60 秒 |
 
 确认模型、端点、运行位置和预算后，可先用以下单跑命令核对真实接口。缺少前三项中的任何一项，程序会在发送请求前报错。服务商自己的提示缓存策略需要在选定服务商后核实。项目本身每次重建会话，不复用缓存上下文，并发送 Cache-Control: no-store。
@@ -98,6 +99,24 @@ $python = '.\.venv\Scripts\python.exe'
 # 仅在已安排真实单跑并设置好环境变量后执行。
 & $python -m agentlinkability run --backend live --request-id v7m4 --mode M0
 ~~~
+
+### DeepSeek 首次单跑
+
+DeepSeek 的 Chat Completions 接口支持工具自动选择和顶层的 `thinking: {"type": "disabled"}`。程序收到 `tool_calls` 后在本地执行工具，用原 `tool_call_id` 回传结果。显式启用 thinking 时，工具轮的推理字段仅在同一会话内回传，不写入产物。本次按官方格式做模拟测试，`cf.api.fan` 对模型名和字段的支持待实际单跑确认。[DeepSeek 工具调用文档](https://api-docs.deepseek.com/guides/tool_calls) · [思考模式文档](https://api-docs.deepseek.com/guides/thinking_mode)
+
+先在本地环境变量配置 AGENTLINKABILITY_API_KEY，再在能读取该变量的 PowerShell 中运行。下面的命令只发起一场会话，工具调用可能引发多轮模型请求。
+
+~~~powershell
+# 使用当前项目的 Python。密钥由本地环境提供。
+Set-Location -LiteralPath 'D:\AgentLinkability'
+$env:AGENTLINKABILITY_BASE_URL = 'https://cf.api.fan/v1'
+$env:AGENTLINKABILITY_MODEL = 'deepseek-flash'
+$env:AGENTLINKABILITY_TEMPERATURE = 'omit'
+$env:AGENTLINKABILITY_THINKING = 'disabled'
+.\.venv\Scripts\python.exe -m agentlinkability run --backend live --request-id v7m4 --mode M0
+~~~
+
+单跑后，到命令打印的目录查看 `private/labels.csv`。正常完成时 `run_status` 为 `completed`。产物审计通过只说明文件结构和输入对应正确，接口失败也会保留产物。
 
 预算从单跑清单里的 prompt_tokens 与 completion_tokens 起算。分别乘供应商每百万输入、输出 token 的单价，再除以一百万并相加。用多类任务单跑估算均值，再按计划会话数扩展。传输重试可能另外计费，失败请求的用量不一定由接口返回。离线清单的 usage 为 null。
 

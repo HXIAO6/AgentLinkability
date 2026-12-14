@@ -43,6 +43,8 @@ class Decision:
     calls: tuple[ToolCall, ...] = ()
     usage: dict[str, int] | None = None
     finish_reason: str = "stop"
+    # 启用思考时，DeepSeek 工具协议需要在同一会话回传此字段。
+    reasoning_content: str | None = field(default=None, repr=False)
 
 
 class Provider(Protocol):
@@ -60,6 +62,7 @@ class LiveSettings:
     api_key: str = field(repr=False)
     temperature: float | None
     timeout: float
+    thinking: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None):
@@ -94,7 +97,14 @@ class LiveSettings:
             raise ConfigError("温度应为 0 到 2 或 omit，超时应为有限的正数") from exc
         if any(ch.isspace() for ch in api_key) or not api_key.isascii() or not api_key.isprintable():
             raise ConfigError("API_KEY 含不合法的 HTTP 请求头字符")
-        return cls(base.rstrip("/"), model, api_key, temperature, timeout)
+        # 未设置时省略供应商扩展字段，让其他 OpenAI 兼容模型沿用原请求格式。
+        thinking = settings.get(prefix + "THINKING", "").strip().lower()
+        if thinking not in ("", "omit", "enabled", "disabled"):
+            raise ConfigError("AGENTLINKABILITY_THINKING 必须为 omit、enabled 或 disabled")
+        return cls(
+            base.rstrip("/"), model, api_key, temperature, timeout,
+            None if thinking in ("", "omit") else thinking,
+        )
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -111,8 +121,8 @@ def _read_usage(raw) -> dict[str, int] | None:
     return usage or None
 
 
-def parse_decision(raw) -> Decision:
-    """只提取下一步执行需要的协议字段，忽略内部推理和供应商附加信息。"""
+def parse_decision(raw, *, replay_reasoning: bool = False) -> Decision:
+    """读取下一轮所需字段，显式启用思考时才取回传所需的推理内容。"""
     try:
         choices = raw["choices"]
         if not isinstance(choices, list) or len(choices) != 1:
@@ -147,7 +157,10 @@ def parse_decision(raw) -> Decision:
             parsed.append(ToolCall(call_id, name, arguments))
         if len({call.call_id for call in parsed}) != len(parsed):
             raise ValueError
-        return Decision(content, tuple(parsed), usage, reason)
+        reasoning = message.get("reasoning_content") if replay_reasoning and parsed else None
+        if reasoning is not None and not isinstance(reasoning, str):
+            raise ValueError
+        return Decision(content, tuple(parsed), usage, reason, reasoning)
     except (KeyError, IndexError, AttributeError, TypeError, ValueError) as exc:
         raise ModelError("PROTOCOL_ERROR") from exc
 
@@ -167,6 +180,7 @@ class OpenAICompatibleProvider:
             "parameters": {
                 "temperature": self.settings.temperature, "timeout_seconds": self.settings.timeout,
                 "tool_choice": "auto", "stream": False, "transport_extra_retries": 1,
+                **({"thinking": self.settings.thinking} if self.settings.thinking is not None else {}),
             },
         }
 
@@ -176,6 +190,8 @@ class OpenAICompatibleProvider:
                    "tool_choice": "auto", "stream": False}
         if settings.temperature is not None:
             payload["temperature"] = settings.temperature
+        if settings.thinking is not None:
+            payload["thinking"] = {"type": settings.thinking}
         request = Request(
             settings.base_url + "/chat/completions", data=encode(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + settings.api_key, "Content-Type": "application/json",
@@ -202,6 +218,6 @@ class OpenAICompatibleProvider:
         except (OSError, ValueError) as exc:
             raise ModelError("MODEL_CONNECTION") from exc
         try:
-            return parse_decision(decode(raw))
+            return parse_decision(decode(raw), replay_reasoning=settings.thinking == "enabled")
         except (ValueError, UnicodeError, RecursionError) as exc:
             raise ModelError("PROTOCOL_ERROR") from exc

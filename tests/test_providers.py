@@ -59,6 +59,8 @@ def test_compatible_protocol_temperature_and_usage(single_plan, temperature):
         **({"temperature": 0.2} if temperature == "0.2" else {}),
     }
     assert "test-only-key" not in encode(provider.provenance())
+    assert "thinking" not in provider.provenance()["parameters"]
+    assert result.reasoning_content is None
 
 
 @pytest.mark.parametrize("exception,code,retryable", [
@@ -91,6 +93,8 @@ def test_bad_settings_rejected_before_transport():
         settings(AGENTLINKABILITY_TEMPERATURE="NaN")
     with pytest.raises(ConfigError, match="超时"):
         settings(AGENTLINKABILITY_TIMEOUT="inf")
+    with pytest.raises(ConfigError, match="AGENTLINKABILITY_THINKING"):
+        settings(AGENTLINKABILITY_THINKING="false")
 
 @pytest.mark.parametrize("reason", ["length", "content_filter"])
 def test_terminal_response_drops_partial_tool_and_text(single_plan, reason):
@@ -115,3 +119,27 @@ def test_missing_unknown_or_inconsistent_finish_reason_fails_protocol(single_pla
     provider = OpenAICompatibleProvider(settings(), FakeOpener(encode({"choices": [choice]}).encode()))
     with pytest.raises(ModelError, match="PROTOCOL_ERROR"):
         provider.decide(single_plan.messages(), tool_definitions())
+
+
+@pytest.mark.parametrize("mode,expected", [("disabled", "disabled"), (" Enabled ", "enabled"), ("omit", None), ("", None)])
+def test_thinking_payload_and_private_configuration(single_plan, mode, expected):
+    # 只截取本地构造的请求，不向预实验端点发送。
+    opener = FakeOpener(encode(RESPONSE).encode())
+    provider = OpenAICompatibleProvider(settings(
+        AGENTLINKABILITY_BASE_URL="https://cf.api.fan/v1",
+        AGENTLINKABILITY_MODEL="deepseek-flash",
+        AGENTLINKABILITY_TEMPERATURE="omit",
+        AGENTLINKABILITY_THINKING=mode,
+    ), opener)
+    decision = provider.decide(single_plan.messages(), tool_definitions())
+    assert opener.request.full_url == "https://cf.api.fan/v1/chat/completions"
+    payload = decode(opener.request.data)
+    assert payload["model"] == "deepseek-flash" and payload["tool_choice"] == "auto"
+    assert "temperature" not in payload
+    parameters = provider.provenance()["parameters"]
+    if expected is None:
+        assert "thinking" not in payload and "thinking" not in parameters
+    else:
+        assert payload["thinking"] == {"type": expected}
+        assert parameters["thinking"] == expected
+    assert bool(decision.reasoning_content) == (expected == "enabled")
